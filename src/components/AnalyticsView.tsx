@@ -32,6 +32,14 @@ interface ExercisePoint {
   effort?: EffortRating;
 }
 
+interface PlannedTarget {
+  volume: number;
+  setsCount: number;
+  repsCount: number;
+  topLoad: number;
+  topReps: number;
+}
+
 interface ExerciseSeries {
   exerciseId: string;
   exerciseName: string;
@@ -40,7 +48,8 @@ interface ExerciseSeries {
   isCardio: boolean;
   points: ExercisePoint[];
   latestVolume: number;
-  plannedVolume: number; // flat at latest session unless user raised their Workout Plan goal!
+  plannedVolume: number; // reflects active Plan target (or flat at latest if not in active Plan)
+  plannedTarget: PlannedTarget | null;
   bestVolume: number;
   deltaPct: number | null; // latest vs previous session
   overallDeltaPct: number | null; // latest vs first session
@@ -131,6 +140,7 @@ function ExerciseVolumeChart({
   const projectedPoints: Array<ExercisePoint & { isProjected: true; weekAhead: number }> = (() => {
     const baseMs = lastActual ? new Date(lastActual.dateIso).getTime() : Date.now();
     const weekMs = 7 * 24 * 60 * 60 * 1000;
+    const plan = series.plannedTarget;
     return [1, 2, 3, 4, 5].map((wk) => {
       const dt = new Date(baseMs + wk * weekMs);
       return {
@@ -138,10 +148,10 @@ function ExerciseVolumeChart({
         dateIso: dt.toISOString(),
         dateShort: dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
         volume: series.plannedVolume,
-        setsCount: lastActual?.setsCount ?? 3,
-        repsCount: lastActual?.repsCount ?? 0,
-        topLoad: lastActual?.topLoad ?? 0,
-        topReps: lastActual?.topReps ?? 0,
+        setsCount: plan?.setsCount ?? lastActual?.setsCount ?? 3,
+        repsCount: plan?.repsCount ?? lastActual?.repsCount ?? 0,
+        topLoad: plan?.topLoad ?? lastActual?.topLoad ?? 0,
+        topReps: plan?.topReps ?? lastActual?.topReps ?? 0,
         isProjected: true,
         weekAhead: wk,
       };
@@ -183,8 +193,17 @@ function ExerciseVolumeChart({
     return { x, y, cx, width: barW, height: barH, point: p };
   });
 
-  const isGoalRaised =
-    series.plannedVolume > series.latestVolume + (series.isCardio ? 0.05 : 1);
+  const volTol = series.isCardio ? 0.05 : 1;
+  const isGoalRaised = series.plannedVolume > series.latestVolume + volTol;
+  const isPlanAdjusted =
+    Math.abs(series.plannedVolume - series.latestVolume) > volTol ||
+    Boolean(
+      series.plannedTarget &&
+        lastActual &&
+        (series.plannedTarget.topLoad !== lastActual.topLoad ||
+          series.plannedTarget.topReps !== lastActual.topReps ||
+          series.plannedTarget.setsCount !== lastActual.setsCount)
+    );
 
   const isUp = series.deltaPct !== null && series.deltaPct > 0.5;
   const isDown = series.deltaPct !== null && series.deltaPct < -0.5;
@@ -281,16 +300,18 @@ function ExerciseVolumeChart({
         </div>
         <div>
           <p className="text-[8px] font-black uppercase tracking-wider text-[#7A7A86]">
-            EFFORT
+            {activePoint.isProjected ? 'FORECAST' : 'EFFORT'}
           </p>
           <p
             className={`font-mono-num text-xs font-black uppercase leading-tight mt-0.5 ${
-              activePoint.isProjected ? 'text-[#8E8E98]' : activeEffortVis.textClass
+              activePoint.isProjected ? 'text-[#B4BDCB]' : activeEffortVis.textClass
             }`}
           >
             {activePoint.isProjected
               ? isGoalRaised
-                ? 'GOAL UP'
+                ? 'PLAN UP'
+                : isPlanAdjusted
+                ? 'PLAN SET'
                 : 'FLAT PLAN'
               : activeEffortVis.label}
           </p>
@@ -386,7 +407,7 @@ function ExerciseVolumeChart({
                 />
 
                 {isProj ? (
-                  /* Projected future week: dashed ghost bar */
+                  /* Projected future week: neutral dashed ghost bar (never effort-colored) */
                   <rect
                     x={b.x}
                     y={b.y}
@@ -394,20 +415,14 @@ function ExerciseVolumeChart({
                     height={b.height}
                     rx="4"
                     fill={
-                      isGoalRaised
-                        ? isActive
-                          ? 'rgba(16,185,129,0.22)'
-                          : 'rgba(16,185,129,0.10)'
-                        : isActive
-                        ? 'rgba(255,255,255,0.12)'
-                        : 'rgba(255,255,255,0.04)'
+                      isActive
+                        ? 'rgba(255,255,255,0.14)'
+                        : 'rgba(255,255,255,0.05)'
                     }
                     stroke={
-                      isGoalRaised
-                        ? '#10B981'
-                        : isActive
-                        ? 'rgba(255,255,255,0.65)'
-                        : 'rgba(255,255,255,0.28)'
+                      isActive
+                        ? 'rgba(255,255,255,0.82)'
+                        : 'rgba(255,255,255,0.32)'
                     }
                     strokeWidth={isActive ? '1.8' : '1.2'}
                     strokeDasharray="3 2.5"
@@ -450,10 +465,27 @@ function ExerciseVolumeChart({
                     fontWeight="900"
                     fontFamily="monospace"
                   >
-                    {isProj ? 'PROJ ' : ''}
+                    {isProj ? 'PLAN ' : ''}
                     {formatCompactVal(b.point.volume, series.isCardio)} {unitLabel}
                   </text>
                 )}
+
+                {/* Subtle plan target readout above middle forecast bar when plan differs from last session */}
+                {!activePoint.isProjected &&
+                  isPlanAdjusted &&
+                  idx === actualCount + 2 && (
+                    <text
+                      x={Math.max(42, Math.min(W - 42, b.cx))}
+                      y={Math.max(12, b.y - 7)}
+                      textAnchor="middle"
+                      fill="#9CA3AF"
+                      fontSize="8.5"
+                      fontWeight="800"
+                      fontFamily="monospace"
+                    >
+                      PLAN {formatCompactVal(b.point.volume, series.isCardio)} {unitLabel}
+                    </text>
+                  )}
 
                 {/* Date label below bar */}
                 {showDateLabel && (
@@ -479,8 +511,10 @@ function ExerciseVolumeChart({
       <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[#8E8E98]">
         <span className="truncate">
           {activePoint.isProjected
-            ? `Week +${activePoint.weekAhead} (${activePoint.dateShort}) • ${
-                isGoalRaised ? 'Raised Plan Goal' : 'Flat Plan Projection'
+            ? `Week +${activePoint.weekAhead} (${activePoint.dateShort}) • Plan: ${activePoint.setsCount} sets • ${
+                series.isCardio
+                  ? `${activePoint.repsCount}m`
+                  : `${activePoint.topLoad}×${activePoint.topReps}`
               }`
             : `${activePoint.dateShort} • ${activePoint.setsCount} sets • ${activePoint.repsCount} reps`}
         </span>
@@ -592,27 +626,54 @@ export function AnalyticsView({
       }
     }
 
-    // Index current Plan target volume per exercise (projects flat unless user raises their plan!)
-    const plannedVolByExercise = new Map<string, number>();
+    // Index current active Plan targets per exercise (volume, sets, reps, top set)
+    // Forecast always tracks your live Workout Plan; falls back to flat at latest if removed from Plan.
+    const plannedByExercise = new Map<string, PlannedTarget>();
     for (const rt of routines) {
       for (const re of rt.exercises) {
-        const vol = re.sets.reduce(
-          (sum, st) =>
-            sum + Math.round(calcEffectiveWeight(st.weight, effBw, re.bwPercent) * st.reps),
-          0
-        );
-        const prevBest = plannedVolByExercise.get(re.exerciseId) ?? 0;
-        if (vol > prevBest) plannedVolByExercise.set(re.exerciseId, vol);
+        if (re.sets.length === 0) continue;
+        const seriesEntry = map.get(re.exerciseId);
+        const isCardio = seriesEntry?.isCardio ?? rt.tag === 'RUN / CARDIO';
+        const volume = isCardio
+          ? Number(re.sets.reduce((sum, st) => sum + (st.weight || 0), 0).toFixed(2))
+          : re.sets.reduce(
+              (sum, st) =>
+                sum + Math.round(calcEffectiveWeight(st.weight, effBw, re.bwPercent) * st.reps),
+              0
+            );
+        const repsCount = re.sets.reduce((sum, st) => sum + (st.reps || 0), 0);
+        let topLoad = 0;
+        let topReps = 0;
+        for (const st of re.sets) {
+          const load = isCardio
+            ? st.weight
+            : calcEffectiveWeight(st.weight, effBw, re.bwPercent);
+          if (load > topLoad || (load === topLoad && st.reps > topReps)) {
+            topLoad = load;
+            topReps = st.reps;
+          }
+        }
+        const prevBest = plannedByExercise.get(re.exerciseId);
+        if (!prevBest || volume > prevBest.volume) {
+          plannedByExercise.set(re.exerciseId, {
+            volume,
+            setsCount: re.sets.length,
+            repsCount,
+            topLoad,
+            topReps,
+          });
+        }
       }
     }
 
     return Array.from(map.values())
       .map((entry) => {
         const latest = entry.points[entry.points.length - 1]?.volume ?? 0;
-        const planTarget = plannedVolByExercise.get(entry.exerciseId);
-        // Project flat at latest session unless their current Workout Plan is raised higher!
+        const planTarget = plannedByExercise.get(entry.exerciseId) ?? null;
+        // Forecast always mirrors your active Workout Plan when the exercise is in your Plan,
+        // whether you bumped weight, changed sets, or lowered volume; otherwise flat at latest.
         const plannedVolume =
-          !entry.isCardio && planTarget && planTarget > latest ? planTarget : latest;
+          planTarget && planTarget.volume > 0 ? planTarget.volume : latest;
         const prev =
           entry.points.length >= 2
             ? entry.points[entry.points.length - 2].volume
@@ -628,6 +689,7 @@ export function AnalyticsView({
           ...entry,
           latestVolume: latest,
           plannedVolume,
+          plannedTarget: planTarget,
           bestVolume: best,
           deltaPct,
           overallDeltaPct,
