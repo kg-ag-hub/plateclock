@@ -164,6 +164,7 @@ export function App() {
   }>({ open: false });
   const [setupWizardOpen, setSetupWizardOpen] = useState(false);
   const [setupWizardNewPlanMode, setSetupWizardNewPlanMode] = useState(false);
+  const [setupWizardPreviewMode, setSetupWizardPreviewMode] = useState(false);
   const [completedSummary, setCompletedSummary] = useState<{
     session: WorkoutSession;
     debrief: SessionDebrief;
@@ -1671,6 +1672,7 @@ export function App() {
                 onOpenProfile={() => openProfileModal('FIGHTER')}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onOpenSetupWizard={() => {
+                  setSetupWizardPreviewMode(false);
                   setSetupWizardNewPlanMode(false);
                   setSetupWizardOpen(true);
                 }}
@@ -1719,7 +1721,11 @@ export function App() {
               }
               onExportBackup={handleExportBackup}
               onOpenSettings={() => setSettingsOpen(true)}
-              onOpenSetupWizard={() => setSetupWizardOpen(true)}
+              onOpenSetupWizard={() => {
+                setSetupWizardPreviewMode(false);
+                setSetupWizardNewPlanMode(false);
+                setSetupWizardOpen(true);
+              }}
               onAssessWorkout={() => {
                 setPendingCoachAssess(true);
                 setTab('COACH');
@@ -1896,7 +1902,16 @@ export function App() {
             onResetXpKeepPlan={handleResetXpKeepPlan}
             onResetPlanKeepHistory={handleResetPlanKeepHistory}
             onFactoryReset={handleFactoryReset}
-            onLaunchSetupWizard={() => setSetupWizardOpen(true)}
+            onLaunchSetupWizard={() => {
+              setSetupWizardPreviewMode(false);
+              setSetupWizardNewPlanMode(false);
+              setSetupWizardOpen(true);
+            }}
+            onPreviewSetupWizard={() => {
+              setSetupWizardNewPlanMode(false);
+              setSetupWizardPreviewMode(true);
+              setSetupWizardOpen(true);
+            }}
             onClose={() => setSettingsOpen(false)}
           />
         )}
@@ -1948,6 +1963,8 @@ export function App() {
             exercises={allExercises}
             existingRoutines={routines}
             isNewPlanMode={setupWizardNewPlanMode}
+            isPreviewMode={setupWizardPreviewMode}
+            isSignedIn={Boolean(cloudUser)}
             initialPlanName={
               setupWizardNewPlanMode
                 ? `PLAN ${savedPlans.length + 1}`
@@ -2045,12 +2062,16 @@ export function App() {
               setRoutines(newRoutines);
               setActiveWorkout(null);
               setSetupWizardNewPlanMode(false);
+              setSetupWizardPreviewMode(false);
               setSetupWizardOpen(false);
               setTab('PLAN');
             }}
             onClose={() => {
-              setSettings((prev) => ({ ...prev, setupCompleted: true, setupVersion: 3 }));
+              if (!setupWizardPreviewMode) {
+                setSettings((prev) => ({ ...prev, setupCompleted: true, setupVersion: 3 }));
+              }
               setSetupWizardNewPlanMode(false);
+              setSetupWizardPreviewMode(false);
               setSetupWizardOpen(false);
             }}
           />

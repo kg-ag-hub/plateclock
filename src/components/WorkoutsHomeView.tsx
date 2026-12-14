@@ -165,7 +165,7 @@ export function WorkoutsHomeView({
                 if (cleaned) onRenameActivePlan(cleaned);
                 setRenamingPlan(false);
               }}
-              className="mt-1 flex items-center gap-1.5"
+              className="mt-1.5 flex flex-wrap items-center gap-2"
             >
               <input
                 type="text"
@@ -173,39 +173,44 @@ export function WorkoutsHomeView({
                 maxLength={40}
                 value={renameDraft}
                 onChange={(e) => setRenameDraft(e.target.value)}
-                className="w-full max-w-[260px] rounded-xl border border-accent bg-[#141419] px-3 py-1 font-display italic text-xl font-black uppercase text-white focus:outline-none"
+                placeholder="Enter new plan name..."
+                className="flex-1 min-w-[180px] max-w-[300px] rounded-xl border border-accent bg-[#141419] px-3 py-2 font-display italic text-xl font-black uppercase text-white focus:outline-none"
               />
               <button
                 type="submit"
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-ink"
+                className="inline-flex h-10 items-center gap-1 rounded-xl bg-accent px-3 text-xs font-black uppercase tracking-wider text-accent-ink active:scale-95"
                 title="Save plan name"
               >
                 <Check className="w-4 h-4 stroke-[3]" />
+                Save
               </button>
               <button
                 type="button"
                 onClick={() => setRenamingPlan(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white"
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-white active:scale-95"
                 title="Cancel"
               >
                 <X className="w-4 h-4" />
               </button>
             </form>
           ) : (
-            <div className="mt-1 flex items-center gap-2">
-              <h1 className="truncate font-display italic text-3xl md:text-4xl font-black uppercase leading-none text-white">
-                {settings.planName || 'WORKOUT PLAN'}
-              </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setRenameDraft(settings.planName || 'MY WORKOUT PLAN');
                   setRenamingPlan(true);
                 }}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/6 text-[#8E8E98] hover:text-accent"
-                title="Rename this plan"
+                className="group flex items-center gap-2 text-left min-w-0"
+                title="Tap to rename this plan"
               >
-                <Pencil className="w-3.5 h-3.5" />
+                <h1 className="truncate font-display italic text-3xl md:text-4xl font-black uppercase leading-none text-white group-hover:text-accent transition-colors">
+                  {settings.planName || 'WORKOUT PLAN'}
+                </h1>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-accent/35 bg-accent/12 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-accent group-hover:bg-accent group-hover:text-accent-ink transition-colors">
+                  <Pencil className="w-3 h-3" />
+                  Rename
+                </span>
               </button>
             </div>
           )}
