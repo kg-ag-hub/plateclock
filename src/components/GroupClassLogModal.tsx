@@ -7,7 +7,13 @@ import {
   GROUP_CLASS_CATALOG,
   GROUP_CLASS_CATEGORIES,
 } from '../data/groupClasses';
-import type { AppSettings, WorkoutSession } from '../types';
+import type { AppSettings, EffortRating, WorkoutSession } from '../types';
+
+function scoreToEffortRating(score: number): EffortRating {
+  if (score <= 5) return 'easy';
+  if (score <= 7) return 'medium';
+  return 'challenging';
+}
 
 const DURATION_PRESETS = [30, 45, 50, 60, 75];
 
@@ -46,9 +52,18 @@ export function GroupClassLogModal({
     initialDurationMinutes ?? defaultClass.defaultMinutes
   );
   const [effortScore, setEffortScore] = useState<number>(7);
+  const [effortRating, setEffortRating] = useState<EffortRating>('medium');
+  const [customCaloriesInput, setCustomCaloriesInput] = useState<string>('');
   const [dateKey, setDateKey] = useState<string>(initialDateKey || toLocalDateKey(new Date()));
   const [customLabel, setCustomLabel] = useState<string>(initialCustomLabel ?? '');
   const [notes, setNotes] = useState<string>('');
+
+  const parsedCustomCalories = (() => {
+    const trimmed = customCaloriesInput.trim();
+    if (!trimmed) return undefined;
+    const n = Math.round(Number(trimmed));
+    return Number.isFinite(n) && n > 0 && n <= 3500 ? n : undefined;
+  })();
 
   const classDef = useMemo(() => getGroupClassById(classTypeId), [classTypeId]);
   const effortMeta = useMemo(() => getEffortLabel(effortScore), [effortScore]);
@@ -64,6 +79,18 @@ export function GroupClassLogModal({
       }),
     [classDef, durationMinutes, effortScore, settings.bodyWeight, settings.unit]
   );
+
+  const finalCalories = parsedCustomCalories ?? metrics.estimatedCalories;
+
+  const handlePickEffortTier = (tier: EffortRating) => {
+    setEffortRating(tier);
+    setEffortScore(tier === 'easy' ? 4 : tier === 'medium' ? 7 : 9);
+  };
+
+  const handlePickEffortNumber = (num: number) => {
+    setEffortScore(num);
+    setEffortRating(scoreToEffortRating(num));
+  };
 
   const handleChangeClass = (nextId: string) => {
     setClassTypeId(nextId);
@@ -103,7 +130,7 @@ export function GroupClassLogModal({
       totalVolume: 0,
       totalReps: 0,
       totalSets: 1,
-      estimatedCalories: metrics.estimatedCalories,
+      estimatedCalories: finalCalories,
       caloriesModel: 'net_v2',
       exercises: [],
       prs: [],
@@ -114,6 +141,8 @@ export function GroupClassLogModal({
         customLabel: trimmedCustom || undefined,
         durationMinutes: mins,
         effortScore,
+        effortRating,
+        customCalories: parsedCustomCalories,
         trainingLoad: metrics.trainingLoad,
         musclesWorked: metrics.musclesWorked,
         notes: notes.trim() || undefined,
@@ -239,57 +268,140 @@ export function GroupClassLogModal({
             </div>
           </div>
 
-          {/* 3. Effort Score (1-10) */}
-          <div className="rounded-2xl border border-white/10 bg-[#14141B] p-3.5 space-y-2.5">
+          {/* 3. How Hard Was It? (Easy / Medium / Challenging + optional 1–10 fine-tune) */}
+          <div className="rounded-2xl border border-white/10 bg-[#14141B] p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
-                3. EFFORT SCORE (1–10)
+                3. HOW HARD WAS IT?
               </label>
               <span className={`text-[10px] font-black uppercase tracking-wider ${effortMeta.colorClass}`}>
                 {effortScore}/10 • {effortMeta.label}
               </span>
             </div>
 
-            <div className="grid grid-cols-10 gap-1">
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => {
-                const active = effortScore === num;
-                const activeBg =
-                  num <= 3
-                    ? 'bg-sky-400 text-[#09090B]'
-                    : num <= 6
-                    ? 'bg-emerald-400 text-[#09090B]'
-                    : num <= 8
-                    ? 'bg-accent text-accent-ink'
-                    : 'bg-[#FF3B4E] text-white';
+            {/* Big Mobile-First Easy / Medium / Challenging Buttons */}
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  {
+                    id: 'easy' as const,
+                    label: 'EASY',
+                    sub: 'Light / cruising',
+                    activeCls: 'border-emerald-400 bg-emerald-500/20 text-emerald-300',
+                  },
+                  {
+                    id: 'medium' as const,
+                    label: 'MEDIUM',
+                    sub: 'Solid sweat',
+                    activeCls: 'border-accent bg-accent/20 text-accent',
+                  },
+                  {
+                    id: 'challenging' as const,
+                    label: 'CHALLENGING',
+                    sub: 'Pushed hard',
+                    activeCls: 'border-[#FF4D5E] bg-[#FF4D5E]/20 text-[#FF7582]',
+                  },
+                ]
+              ).map((tier) => {
+                const active = effortRating === tier.id;
                 return (
                   <button
-                    key={num}
+                    key={tier.id}
                     type="button"
-                    onClick={() => setEffortScore(num)}
-                    className={`rounded-lg py-2 font-mono-num text-xs font-black transition ${
+                    onClick={() => handlePickEffortTier(tier.id)}
+                    className={`rounded-xl border py-2.5 px-2 text-center transition-all active:scale-95 ${
                       active
-                        ? `${activeBg} scale-105 shadow`
-                        : 'border border-white/10 bg-[#0D0D12] text-[#8E8E98] hover:text-white'
+                        ? `${tier.activeCls} shadow-sm`
+                        : 'border-white/10 bg-[#0D0D12] text-[#9A9AA6] hover:text-white'
                     }`}
                   >
-                    {num}
+                    <p className="text-xs font-black uppercase tracking-wider leading-tight">
+                      {tier.label}
+                    </p>
+                    <p className="mt-0.5 text-[9px] font-bold opacity-80">{tier.sub}</p>
                   </button>
                 );
               })}
             </div>
-            <p className="text-[11px] text-[#8E8E98]">{effortMeta.hint}</p>
+
+            {/* Optional 1-10 fine-tune row */}
+            <div className="space-y-1">
+              <p className="text-[9px] font-bold uppercase tracking-wider text-[#6E6E78]">
+                Fine-tune 1–10 (optional)
+              </p>
+              <div className="grid grid-cols-10 gap-1">
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => {
+                  const active = effortScore === num;
+                  const activeBg =
+                    num <= 5
+                      ? 'bg-emerald-400 text-[#09090B]'
+                      : num <= 7
+                      ? 'bg-accent text-accent-ink'
+                      : 'bg-[#FF3B4E] text-white';
+                  return (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => handlePickEffortNumber(num)}
+                      className={`rounded-lg py-1.5 font-mono-num text-[11px] font-black transition ${
+                        active
+                          ? `${activeBg} scale-105 shadow`
+                          : 'border border-white/10 bg-[#0D0D12] text-[#8E8E98] hover:text-white'
+                      }`}
+                    >
+                      {num}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
-          {/* Live Science Estimate Preview */}
+          {/* 4. Calories Burned (Enter from Watch/Monitor or use Auto Estimate) */}
           <div className="rounded-2xl border border-accent/30 bg-[#15140E] p-3.5 space-y-3">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-accent">
+                  <Flame className="w-3.5 h-3.5" />
+                  4. CALORIES BURNED (OPTIONAL)
+                </label>
+                {parsedCustomCalories && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomCaloriesInput('')}
+                    className="text-[10px] font-black uppercase text-[#9A9AA6] hover:text-white"
+                  >
+                    Use Estimate (~{metrics.estimatedCalories})
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={3500}
+                  value={customCaloriesInput}
+                  onChange={(e) => setCustomCaloriesInput(e.target.value)}
+                  placeholder={`Auto est. ~${metrics.estimatedCalories} kcal — or enter watch kcal`}
+                  className="w-full rounded-xl border border-white/15 bg-[#0B0B0F] px-3.5 py-2.5 pr-14 font-mono-num text-sm font-black text-white placeholder:font-sans placeholder:text-xs placeholder:font-semibold placeholder:text-[#6E6E78] focus:border-accent focus:outline-none"
+                />
+                <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 font-mono-num text-xs font-black uppercase text-[#8E8E98]">
+                  kcal
+                </span>
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-2.5">
               <div className="rounded-xl bg-[#0B0B0F] border border-white/8 px-3 py-2">
                 <p className="flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.18em] text-[#8E8E98]">
                   <Flame className="w-3 h-3 text-accent" />
-                  EST. BURN
+                  {parsedCustomCalories ? 'LOGGED BURN' : 'EST. BURN'}
                 </p>
                 <p className="mt-0.5 font-mono-num text-lg font-black text-white">
-                  ~{metrics.estimatedCalories} <span className="text-xs font-bold text-accent">active kcal</span>
+                  {parsedCustomCalories ? '' : '~'}
+                  {finalCalories}{' '}
+                  <span className="text-xs font-bold text-accent">kcal</span>
                 </p>
               </div>
               <div className="rounded-xl bg-[#0B0B0F] border border-white/8 px-3 py-2">
@@ -362,7 +474,8 @@ export function GroupClassLogModal({
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 font-display text-xl font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
           >
             <Check className="w-5 h-5 stroke-[3]" />
-            Log Class ({durationMinutes}m • Effort {effortScore}/10)
+            Log Class ({durationMinutes}m • {effortRating.toUpperCase()} • {parsedCustomCalories ? '' : '~'}
+            {finalCalories} kcal)
           </button>
         </form>
       </div>

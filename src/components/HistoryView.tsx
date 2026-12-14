@@ -364,11 +364,35 @@ export function HistoryView({
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <div className="rounded-2xl border border-white/6 bg-[#0B0B10] px-3 py-2">
                       <p className="text-[8px] font-black uppercase tracking-widest text-[#7A7A86]">
-                        {isClass ? 'EFFORT / LOAD' : 'TOTAL WEIGHT'}
+                        {isClass ? 'EFFORT' : 'TOTAL WEIGHT'}
                       </p>
-                      <p className="mt-0.5 font-mono-num text-sm sm:text-base font-black text-accent">
+                      <p
+                        className={`mt-0.5 font-mono-num text-sm sm:text-base font-black ${
+                          isClass && s.groupClass
+                            ? (s.groupClass.effortRating ??
+                                (s.groupClass.effortScore <= 5
+                                  ? 'easy'
+                                  : s.groupClass.effortScore <= 7
+                                  ? 'medium'
+                                  : 'challenging')) === 'easy'
+                              ? 'text-emerald-400'
+                              : (s.groupClass.effortRating ??
+                                  (s.groupClass.effortScore <= 7 ? 'medium' : 'challenging')) ===
+                                'medium'
+                              ? 'text-accent'
+                              : 'text-[#FF6B6B]'
+                            : 'text-accent'
+                        }`}
+                      >
                         {isClass && s.groupClass
-                          ? `${s.groupClass.effortScore}/10 • ${s.groupClass.trainingLoad}`
+                          ? `${(
+                              s.groupClass.effortRating ??
+                              (s.groupClass.effortScore <= 5
+                                ? 'easy'
+                                : s.groupClass.effortScore <= 7
+                                ? 'medium'
+                                : 'challenging')
+                            ).toUpperCase()} (${s.groupClass.effortScore}/10)`
                           : s.totalVolume > 0
                           ? `${s.totalVolume.toLocaleString()} ${unit}`
                           : 'Cardio'}
@@ -377,10 +401,14 @@ export function HistoryView({
 
                     <div className="rounded-2xl border border-white/6 bg-[#0B0B10] px-3 py-2">
                       <p className="text-[8px] font-black uppercase tracking-widest text-[#7A7A86]">
-                        ACTIVE CALORIES
+                        {isClass && s.groupClass?.customCalories
+                          ? 'LOGGED CALORIES'
+                          : 'ACTIVE CALORIES'}
                       </p>
                       <p className="mt-0.5 font-mono-num text-sm sm:text-base font-black text-[#FF6B6B] inline-flex items-center gap-1">
-                        <Flame className="w-3.5 h-3.5 shrink-0" />~{kcal.toLocaleString()} kcal
+                        <Flame className="w-3.5 h-3.5 shrink-0" />
+                        {isClass && s.groupClass?.customCalories ? '' : '~'}
+                        {kcal.toLocaleString()} kcal
                       </p>
                     </div>
 

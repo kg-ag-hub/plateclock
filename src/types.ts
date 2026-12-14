@@ -149,6 +149,8 @@ export interface GroupClassSessionMeta {
   customLabel?: string;
   durationMinutes: number;
   effortScore: number; // 1..10
+  effortRating?: EffortRating; // easy | medium | challenging
+  customCalories?: number; // optional exact calories entered from Apple Watch / Garmin / studio monitor
   trainingLoad: number; // durationMinutes * effortScore (sRPE)
   musclesWorked: Array<{ label: string; pct: number }>;
   notes?: string;
