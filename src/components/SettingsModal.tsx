@@ -667,6 +667,32 @@ export function SettingsModal({
                 </button>
               </div>
             ))}
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+              <div>
+                <p className="text-sm font-bold text-white">Show on Circuit Leaderboard</p>
+                <p className="text-[11px] text-[#8E8E98]">
+                  Display your public @username &amp; XP rank (emails are never shown)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdate({
+                    ...settings,
+                    hideFromLeaderboard: !settings.hideFromLeaderboard,
+                  })
+                }
+                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+                  !settings.hideFromLeaderboard ? 'bg-accent' : 'bg-white/15'
+                }`}
+              >
+                <span
+                  className={`absolute top-1 h-5 w-5 rounded-full bg-[#09090B] transition-transform ${
+                    !settings.hideFromLeaderboard ? 'left-6' : 'left-1'
+                  }`}
+                />
+              </button>
+            </div>
           </div>
 
           {/* Optional Gemini API Key */}

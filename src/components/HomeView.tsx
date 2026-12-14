@@ -16,6 +16,7 @@ import {
   Sparkles,
   Timer,
   TrendingUp,
+  Trophy,
   UserPlus,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -54,6 +55,7 @@ interface HomeViewProps {
   onOpenClock: () => void;
   onOpenCoachAssess: () => void;
   onOpenBadges: () => void;
+  onOpenLeaderboard: () => void;
   onOpenSponsors: () => void;
 }
 
@@ -80,6 +82,7 @@ export function HomeView({
   onOpenClock,
   onOpenCoachAssess,
   onOpenBadges,
+  onOpenLeaderboard,
   onOpenSponsors,
 }: HomeViewProps) {
   const handle = settings.userId ? `@${settings.userId}` : '';
@@ -197,6 +200,14 @@ export function HomeView({
                 >
                   <Award className="w-3 h-3 text-accent" />
                   {profile.unlockedCount}/{profile.badges.length} Badges
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenLeaderboard}
+                  className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/10 px-2 py-0.5 text-[10px] font-extrabold text-accent hover:bg-accent hover:text-accent-ink transition-colors"
+                >
+                  <Trophy className="w-3 h-3" />
+                  Leaderboard
                 </button>
               </div>
           </div>

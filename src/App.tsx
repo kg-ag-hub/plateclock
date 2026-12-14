@@ -4,7 +4,7 @@ import { ActiveWorkoutView } from './components/ActiveWorkoutView';
 import { ActivityView, type ActivitySubTab } from './components/ActivityView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { AthleteAvatar, resolveAvatarGender } from './components/AthleteAvatar';
-import { AthleteProfileModal } from './components/AthleteProfileModal';
+import { AthleteProfileModal, type ProfileModalTab } from './components/AthleteProfileModal';
 import { AuthModal, type AuthMode } from './components/AuthModal';
 import { GroupClassLogModal, toLocalDateKey } from './components/GroupClassLogModal';
 import { HomeView } from './components/HomeView';
@@ -123,8 +123,8 @@ export function App() {
   const [editingRoutine, setEditingRoutine] = useState<WorkoutRoutine | null | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
-  const [profileModalTab, setProfileModalTab] = useState<'FIGHTER' | 'BADGES'>('FIGHTER');
-  const openProfileModal = (initial: 'FIGHTER' | 'BADGES' = 'FIGHTER') => {
+  const [profileModalTab, setProfileModalTab] = useState<ProfileModalTab>('FIGHTER');
+  const openProfileModal = (initial: ProfileModalTab = 'FIGHTER') => {
     setProfileModalTab(initial);
     setProfileModalOpen(true);
   };
@@ -1691,6 +1691,7 @@ export function App() {
                   setTab('COACH');
                 }}
                 onOpenBadges={() => openProfileModal('BADGES')}
+                onOpenLeaderboard={() => openProfileModal('LEADERBOARD')}
                 onOpenSponsors={() => setTab('SPONSORS')}
               />
             ))}

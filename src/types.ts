@@ -233,6 +233,7 @@ export interface AppSettings {
   calendarPlan?: Record<string, ScheduledCalendarItem[]>; // keyed by YYYY-MM-DD
   historyClearedAt?: string; // ISO timestamp: sessions completed before this are cleared across synced devices
   coachChatHistory?: CoachChatMessage[]; // persisted AI Coach chat thread synced across devices
+  hideFromLeaderboard?: boolean; // optional privacy opt-out from public Circuit Leaderboard
 }
 
 export type NudgeType =

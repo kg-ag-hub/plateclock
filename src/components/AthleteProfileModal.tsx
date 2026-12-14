@@ -1,4 +1,4 @@
-import { Award, Camera, Check, CheckCircle2, Cloud, Dumbbell, Flame, Lock, Settings, Sparkles, X, Zap } from 'lucide-react';
+import { Award, Camera, Check, CheckCircle2, Cloud, Dumbbell, Flame, Lock, Settings, Sparkles, Trophy, X, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getSessionActiveCalories } from '../data/catalog';
 import type { CloudUser } from '../lib/cloudSync';
@@ -18,13 +18,16 @@ import {
   type FighterTier,
 } from './AthleteAvatar';
 import { BadgesProfilePanel } from './BadgesProfilePanel';
+import { LeaderboardPanel } from './LeaderboardPanel';
+
+export type ProfileModalTab = 'FIGHTER' | 'BADGES' | 'LEADERBOARD';
 
 interface AthleteProfileModalProps {
   settings: AppSettings;
   profile: AthleteProfile;
   sessions: WorkoutSession[];
   cloudUser: CloudUser | null;
-  initialTab?: 'FIGHTER' | 'BADGES';
+  initialTab?: ProfileModalTab;
   onUpdateSettings: (next: AppSettings) => void;
   onOpenSettings: () => void;
   onOpenAuth: () => void;
@@ -42,7 +45,7 @@ export function AthleteProfileModal({
   onOpenAuth,
   onClose,
 }: AthleteProfileModalProps) {
-  const [modalTab, setModalTab] = useState<'FIGHTER' | 'BADGES'>(initialTab);
+  const [modalTab, setModalTab] = useState<ProfileModalTab>(initialTab);
   useEffect(() => {
     setModalTab(initialTab);
   }, [initialTab]);
@@ -157,32 +160,44 @@ export function AthleteProfileModal({
           </div>
         </div>
 
-        {/* Clean 2-Tab Switcher: FIGHTERS & XP | BADGES (28) */}
+        {/* Clean 3-Tab Switcher: FIGHTERS & XP | BADGES (28) | RANKS */}
         <div className="border-b border-white/8 bg-[#121218] px-5 py-2.5">
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#0B0B10] p-1">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-[#0B0B10] p-1">
             <button
               type="button"
               onClick={() => setModalTab('FIGHTER')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-black uppercase tracking-wider transition-all ${
+              className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 px-1 text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all ${
                 modalTab === 'FIGHTER'
                   ? 'bg-accent text-accent-ink'
                   : 'text-[#8E8E98] hover:text-white'
               }`}
             >
-              <Zap className="w-3.5 h-3.5" />
-              Fighters &amp; XP
+              <Zap className="w-3.5 h-3.5 shrink-0" />
+              Fighters
             </button>
             <button
               type="button"
               onClick={() => setModalTab('BADGES')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-black uppercase tracking-wider transition-all ${
+              className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 px-1 text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all ${
                 modalTab === 'BADGES'
                   ? 'bg-accent text-accent-ink'
                   : 'text-[#8E8E98] hover:text-white'
               }`}
             >
-              <Award className="w-3.5 h-3.5" />
-              Badges ({profile.unlockedCount}/{profile.badges.length})
+              <Award className="w-3.5 h-3.5 shrink-0" />
+              Badges ({profile.unlockedCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalTab('LEADERBOARD')}
+              className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 px-1 text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all ${
+                modalTab === 'LEADERBOARD'
+                  ? 'bg-accent text-accent-ink'
+                  : 'text-[#8E8E98] hover:text-white'
+              }`}
+            >
+              <Trophy className="w-3.5 h-3.5 shrink-0" />
+              Ranks
             </button>
           </div>
         </div>
@@ -195,6 +210,15 @@ export function AthleteProfileModal({
               displayName={settings.displayName}
               userId={settings.userId}
               avatarGender={avatarGender}
+            />
+          ) : modalTab === 'LEADERBOARD' ? (
+            <LeaderboardPanel
+              unit={settings.unit}
+              isSignedIn={Boolean(cloudUser)}
+              onOpenAuth={() => {
+                onClose();
+                onOpenAuth();
+              }}
             />
           ) : (
           <>
@@ -536,11 +560,13 @@ export function AthleteProfileModal({
         <div className="grid grid-cols-2 gap-2.5 border-t border-white/10 bg-[#14141B] px-5 py-3.5">
           <button
             type="button"
-            onClick={() => setModalTab(modalTab === 'FIGHTER' ? 'BADGES' : 'FIGHTER')}
+            onClick={() =>
+              setModalTab(modalTab === 'LEADERBOARD' ? 'FIGHTER' : 'LEADERBOARD')
+            }
             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/6 py-2.5 text-xs font-black uppercase tracking-wider text-white hover:border-accent/45 hover:text-accent active:scale-95"
           >
-            <Award className="w-4 h-4 text-accent" />
-            {modalTab === 'FIGHTER' ? 'View All Badges' : 'Back to Fighters'}
+            <Trophy className="w-4 h-4 text-accent" />
+            {modalTab === 'LEADERBOARD' ? 'Back to Fighters' : 'Circuit Ranks'}
           </button>
           <button
             type="button"
