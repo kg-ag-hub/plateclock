@@ -55,8 +55,10 @@ export function GroupClassLogModal({
   const [effortRating, setEffortRating] = useState<EffortRating>('medium');
   const [customCaloriesInput, setCustomCaloriesInput] = useState<string>('');
   const [dateKey, setDateKey] = useState<string>(initialDateKey || toLocalDateKey(new Date()));
-  const [customLabel, setCustomLabel] = useState<string>(initialCustomLabel ?? '');
-  const [notes, setNotes] = useState<string>('');
+  const [notes, setNotes] = useState<string>(() => {
+    const init = (initialCustomLabel ?? '').trim();
+    return init && init.toLowerCase() !== defaultClass.name.toLowerCase() ? init : '';
+  });
 
   const parsedCustomCalories = (() => {
     const trimmed = customCaloriesInput.trim();
@@ -114,15 +116,10 @@ export function GroupClassLogModal({
     }
     const startedDate = new Date(completedDate.getTime() - durationSeconds * 1000);
 
-    const trimmedCustom = customLabel.trim();
-    const displayName = trimmedCustom
-      ? `${trimmedCustom} (${classDef.name})`
-      : classDef.name;
-
     const session: WorkoutSession = {
       id: `cls_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       routineId: `class:${classDef.id}`,
-      routineName: displayName,
+      routineName: classDef.name,
       tag: 'GROUP CLASS',
       startedAt: startedDate.toISOString(),
       completedAt: completedDate.toISOString(),
@@ -138,7 +135,6 @@ export function GroupClassLogModal({
         classTypeId: classDef.id,
         className: classDef.name,
         category: classDef.category,
-        customLabel: trimmedCustom || undefined,
         durationMinutes: mins,
         effortScore,
         effortRating,
@@ -442,34 +438,19 @@ export function GroupClassLogModal({
             </div>
           </div>
 
-          {/* Optional Personal Nickname & Notes */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
-                PERSONAL LABEL (OPTIONAL)
-              </label>
-              <input
-                type="text"
-                maxLength={50}
-                value={customLabel}
-                onChange={(e) => setCustomLabel(e.target.value)}
-                placeholder="e.g. 9am Tue Class"
-                className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#16161E] px-3 py-2.5 text-xs font-bold text-white placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
-                NOTES (OPTIONAL)
-              </label>
-              <input
-                type="text"
-                maxLength={140}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="e.g. 15 lb DBs, strong sprints"
-                className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#16161E] px-3 py-2.5 text-xs font-bold text-white placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
-              />
-            </div>
+          {/* Single Clean Optional Notes / Instructor Box */}
+          <div>
+            <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
+              NOTES / INSTRUCTOR (OPTIONAL)
+            </label>
+            <input
+              type="text"
+              maxLength={140}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="e.g. Coach Amanda, 15 lb DBs, strong sprints"
+              className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#16161E] px-3 py-2.5 text-xs font-bold text-white placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
+            />
           </div>
 
           <button
