@@ -363,7 +363,7 @@ export function GroupClassLogModal({
               <div className="flex items-center justify-between gap-2">
                 <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-accent">
                   <Flame className="w-3.5 h-3.5" />
-                  4. CALORIES BURNED (OPTIONAL)
+                  4. ACTIVE CALORIES BURNED (OPTIONAL)
                 </label>
                 {parsedCustomCalories && (
                   <button
@@ -383,25 +383,28 @@ export function GroupClassLogModal({
                   max={3500}
                   value={customCaloriesInput}
                   onChange={(e) => setCustomCaloriesInput(e.target.value)}
-                  placeholder={`Auto est. ~${metrics.estimatedCalories} kcal — or enter watch kcal`}
-                  className="w-full rounded-xl border border-white/15 bg-[#0B0B0F] px-3.5 py-2.5 pr-14 font-mono-num text-sm font-black text-white placeholder:font-sans placeholder:text-xs placeholder:font-semibold placeholder:text-[#6E6E78] focus:border-accent focus:outline-none"
+                  placeholder={`Auto est. ~${metrics.estimatedCalories} active kcal — or enter watch Active kcal`}
+                  className="w-full rounded-xl border border-white/15 bg-[#0B0B0F] px-3.5 py-2.5 pr-20 font-mono-num text-sm font-black text-white placeholder:font-sans placeholder:text-xs placeholder:font-semibold placeholder:text-[#6E6E78] focus:border-accent focus:outline-none"
                 />
-                <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 font-mono-num text-xs font-black uppercase text-[#8E8E98]">
-                  kcal
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono-num text-[10px] font-black uppercase text-[#8E8E98]">
+                  active kcal
                 </span>
               </div>
+              <p className="text-[10px] text-[#8E8E98] leading-snug">
+                Enter <strong className="text-white/90">Active Calories</strong> from your watch (extra burn from the class, not Total) — or leave blank for our estimate.
+              </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <div className="rounded-xl bg-[#0B0B0F] border border-white/8 px-3 py-2">
                 <p className="flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.18em] text-[#8E8E98]">
                   <Flame className="w-3 h-3 text-accent" />
-                  {parsedCustomCalories ? 'LOGGED BURN' : 'EST. BURN'}
+                  {parsedCustomCalories ? 'ACTIVE BURN (LOGGED)' : 'EST. ACTIVE BURN'}
                 </p>
                 <p className="mt-0.5 font-mono-num text-lg font-black text-white">
                   {parsedCustomCalories ? '' : '~'}
                   {finalCalories}{' '}
-                  <span className="text-xs font-bold text-accent">kcal</span>
+                  <span className="text-xs font-bold text-accent">active kcal</span>
                 </p>
               </div>
               <div className="rounded-xl bg-[#0B0B0F] border border-white/8 px-3 py-2">

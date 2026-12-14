@@ -402,7 +402,7 @@ export function HistoryView({
                     <div className="rounded-2xl border border-white/6 bg-[#0B0B10] px-3 py-2">
                       <p className="text-[8px] font-black uppercase tracking-widest text-[#7A7A86]">
                         {isClass && s.groupClass?.customCalories
-                          ? 'LOGGED CALORIES'
+                          ? 'ACTIVE CALORIES (LOGGED)'
                           : 'ACTIVE CALORIES'}
                       </p>
                       <p className="mt-0.5 font-mono-num text-sm sm:text-base font-black text-[#FF6B6B] inline-flex items-center gap-1">
