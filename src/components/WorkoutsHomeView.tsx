@@ -379,8 +379,7 @@ export function WorkoutsHomeView({
             {routines.length}-DAY WEEKLY PLAN
           </p>
           <p className="mt-0.5 text-xs text-[#8E8E98]">
-            Update your days, exercise order, sets &amp; weights here. Start workouts from the{' '}
-            <strong className="text-white">SESSION</strong> tab.
+            Update your days, exercises, classes &amp; weights here — or hit Start right on any day.
           </p>
         </div>
         <button
@@ -423,6 +422,36 @@ export function WorkoutsHomeView({
             <Repeat className="w-3.5 h-3.5" />
             Sync Matching Days
           </button>
+        </div>
+      )}
+
+      {/* Clean Empty Plan State when user skipped planning */}
+      {routines.length === 0 && (
+        <div className="rounded-3xl border border-dashed border-white/15 bg-[#121216] p-8 text-center space-y-3">
+          <h2 className="font-display italic text-2xl font-black uppercase text-white">
+            NO WEEKLY PLAN YET
+          </h2>
+          <p className="text-xs text-[#8E8E98] max-w-sm mx-auto">
+            Build a clean custom schedule in 2 quick steps, or add a single workout day from scratch.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onOpenSetupWizard}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-xs font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              Quick 2-Step Setup
+            </button>
+            <button
+              type="button"
+              onClick={onCreateRoutine}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/6 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white hover:border-accent/50"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Single Day
+            </button>
+          </div>
         </div>
       )}
 
@@ -608,7 +637,21 @@ export function WorkoutsHomeView({
                         </div>
                       </div>
                     );
-                  })() : (
+                  })() : routine.exercises.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-6 text-center space-y-2.5">
+                      <p className="text-xs font-bold text-[#8E8E98]">
+                        Blank day — zero junk added.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onEditRoutine(routine)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[11px] font-black uppercase tracking-wider text-accent-ink active:scale-95"
+                      >
+                        <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
+                        Add Exercises
+                      </button>
+                    </div>
+                  ) : (
                   <div className="space-y-2">
                     {routine.exercises.map((re, idx) => {
                       const def = exMap.get(re.exerciseId);

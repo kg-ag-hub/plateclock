@@ -14,7 +14,6 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
-  Timer,
   TrendingUp,
   Trophy,
   UserPlus,
@@ -50,6 +49,8 @@ interface HomeViewProps {
   onOpenProfile: () => void;
   onOpenSettings: () => void;
   onOpenSetupWizard: () => void;
+  onSkipPlan: () => void;
+  onStartQuickWorkout: () => void;
   onApplyStarterTemplate: (template: StarterPlanTemplate) => void;
   onStartRoutine: (routine: WorkoutRoutine) => void;
   onOpenQuickLogClass: () => void;
@@ -80,12 +81,14 @@ export function HomeView({
   onOpenProfile,
   onOpenSettings: _onOpenSettings,
   onOpenSetupWizard,
+  onSkipPlan,
+  onStartQuickWorkout,
   onApplyStarterTemplate,
   onStartRoutine,
   onOpenQuickLogClass,
   onOpenCalendar,
   onOpenHistory,
-  onOpenClock,
+  onOpenClock: _onOpenClock,
   onOpenCoachAssess,
   onOpenBadges,
   onOpenLeaderboard,
@@ -93,7 +96,8 @@ export function HomeView({
 }: HomeViewProps) {
   const handle = settings.userId ? `@${settings.userId}` : '';
   const displayTitle = settings.displayName?.trim() || handle;
-  const isFirstTimeGuest = !settings.setupCompleted && !cloudUser && sessions.length === 0;
+  const isFirstTimeGuest =
+    !settings.setupCompleted && !cloudUser && sessions.length === 0 && routines.length === 0;
 
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [showStartersForActive, setShowStartersForActive] = useState(false);
@@ -277,143 +281,156 @@ export function HomeView({
         )}
       </div>
 
-      {/* FIRST-TIME / EXPLORATION LAUNCHER: Browse freely, build a plan, skip plan & log, or pick a 1-tap starter! */}
-      {(isFirstTimeGuest || showStartersForActive) && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-accent">
-                NO LOGIN REQUIRED TO TRY IT OUT
-              </p>
-              <h2 className="font-display italic text-2xl font-black uppercase text-white">
-                HOW DO YOU WANT TO START?
-              </h2>
-            </div>
-            {!isFirstTimeGuest && (
-              <button
-                type="button"
-                onClick={() => setShowStartersForActive(false)}
-                className="text-xs font-bold text-[#8E8E98] hover:text-white"
-              >
-                Hide
-              </button>
-            )}
+      {/* FIRST-TIME CLEAN WELCOME SCREEN: Zero junk loaded — ask first if they want a plan! */}
+      {isFirstTimeGuest && (
+        <div className="rounded-3xl border border-accent/40 bg-[#121218] p-5 sm:p-6 space-y-5 shadow-2xl">
+          <div className="space-y-1.5 text-center">
+            <p className="text-[10px] font-black uppercase tracking-[0.22em] text-accent">
+              NO ACCOUNT NEEDED TO START
+            </p>
+            <h2 className="font-display italic text-3xl sm:text-4xl font-black uppercase leading-tight text-white">
+              DO YOU WANT TO SET UP A WEEKLY PLAN?
+            </h2>
+            <p className="text-xs text-[#9A9AA6] max-w-md mx-auto">
+              Zero junk workouts pre-loaded. Set up your days in 15 seconds, or skip straight to logging classes &amp; workouts.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {/* Path 1: Guided Setup Wizard */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               onClick={onOpenSetupWizard}
-              className="rounded-3xl border border-accent/45 bg-accent/10 p-5 text-left hover:bg-accent/16 active:scale-[0.99] transition-all space-y-2"
+              className="flex flex-col justify-between rounded-2xl bg-accent p-5 text-left text-accent-ink shadow-accent-soft active:scale-[0.98] transition-all space-y-2"
             >
-              <div className="flex items-center justify-between">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-accent text-accent-ink">
-                  <SlidersHorizontal className="w-5 h-5 stroke-[2.5]" />
-                </span>
-                <span className="rounded-lg bg-accent/20 px-2 py-0.5 text-[10px] font-black uppercase text-accent">
-                  2-MIN WIZARD
-                </span>
+              <SlidersHorizontal className="w-6 h-6 stroke-[2.5]" />
+              <div>
+                <h3 className="font-display italic text-2xl font-black uppercase leading-none">
+                  YES — SET UP MY PLAN →
+                </h3>
+                <p className="mt-1 text-xs font-bold opacity-85">
+                  Pick how many days &amp; choose Weights, Class, or Outdoor
+                </p>
               </div>
-              <h3 className="font-display italic text-2xl font-black uppercase text-white">
-                BUILD MY WEEKLY PLAN
-              </h3>
-              <p className="text-xs text-[#C4C4CC] leading-relaxed">
-                Pick your gym space, weekly days, lifting moves, group classes, or run days with simple stick-figure tiles.
-              </p>
             </button>
 
-            {/* Path 2: Skip Plan — Just Log Right Now */}
-            <div className="rounded-3xl border border-white/12 bg-[#121216] p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-white/8 text-accent">
-                  <Activity className="w-5 h-5" />
-                </span>
-                <span className="rounded-lg bg-white/8 px-2 py-0.5 text-[10px] font-black uppercase text-[#A1A1AA]">
-                  SKIP PLAN
-                </span>
-              </div>
+            <button
+              type="button"
+              onClick={onSkipPlan}
+              className="flex flex-col justify-between rounded-2xl border border-white/15 bg-[#171720] p-5 text-left text-white hover:border-accent/50 active:scale-[0.98] transition-all space-y-2"
+            >
+              <Activity className="w-6 h-6 text-accent" />
               <div>
-                <h3 className="font-display italic text-2xl font-black uppercase text-white">
-                  JUST LOG A WORKOUT NOW
+                <h3 className="font-display italic text-2xl font-black uppercase leading-none">
+                  NO — JUST LOG WORKOUTS
                 </h3>
-                <p className="mt-0.5 text-xs text-[#8E8E98]">
-                  No setup needed — log a group class, fire up the clock, or track today on your calendar.
+                <p className="mt-1 text-xs text-[#9A9AA6]">
+                  Skip planning — log a class or quick lift anytime
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={onOpenQuickLogClass}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-[11px] font-black uppercase tracking-wider text-accent-ink active:scale-95"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Log Group Class
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenClock}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/6 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-white hover:border-accent/50"
-                >
-                  <Timer className="w-3.5 h-3.5 text-accent" />
-                  Interval Clock
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenCalendar}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/6 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-white hover:border-accent/50"
-                >
-                  <Calendar className="w-3.5 h-3.5 text-accent" />
-                  Calendar
-                </button>
-              </div>
-            </div>
+            </button>
           </div>
 
-          {/* Path 3: Need Help? 1-Tap Ready-Made Starter Plans */}
-          <div className="rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-                  NOT SURE WHERE TO START?
-                </p>
-                <h3 className="font-display italic text-xl font-black uppercase text-white">
-                  LOAD A SIMPLE STARTER PLAN IN 1 TAP
-                </h3>
-              </div>
-              <span className="text-[11px] text-[#8E8E98]">You can tweak any day or weight after</span>
-            </div>
+          <p className="text-center text-[11px] text-[#8E8E98]">
+            Sign in anytime to save &amp; sync your workouts across your phone and computer.
+          </p>
+        </div>
+      )}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              {STARTER_PLAN_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  onClick={() => onApplyStarterTemplate(tpl)}
-                  className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0D0D12] p-3.5 text-left hover:border-accent/60 hover:bg-[#15151E] active:scale-[0.99] transition-all space-y-2.5"
-                >
-                  <div className="space-y-1">
-                    <span className="inline-block rounded bg-accent/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-accent">
-                      {tpl.badge}
-                    </span>
-                    <p className="font-display italic text-lg font-black uppercase leading-tight text-white">
-                      {tpl.name}
-                    </p>
-                    <p className="text-[11px] text-[#8E8E98] leading-snug">{tpl.tagline}</p>
-                  </div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-accent">
-                    Load Starter Plan →
-                  </span>
-                </button>
-              ))}
+      {/* Optional Starter Templates drawer (only if user clicks "Browse starter templates" in footer) */}
+      {!isFirstTimeGuest && showStartersForActive && (
+        <div className="rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
+                OPTIONAL 1-TAP STARTER PLANS
+              </p>
+              <h3 className="font-display italic text-xl font-black uppercase text-white">
+                LOAD A READY-MADE PLAN
+              </h3>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowStartersForActive(false)}
+              className="text-xs font-bold text-[#8E8E98] hover:text-white"
+            >
+              Hide
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            {STARTER_PLAN_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => onApplyStarterTemplate(tpl)}
+                className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0D0D12] p-3.5 text-left hover:border-accent/60 hover:bg-[#15151E] active:scale-[0.99] transition-all space-y-2.5"
+              >
+                <div className="space-y-1">
+                  <span className="inline-block rounded bg-accent/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-accent">
+                    {tpl.badge}
+                  </span>
+                  <p className="font-display italic text-lg font-black uppercase leading-tight text-white">
+                    {tpl.name}
+                  </p>
+                  <p className="text-[11px] text-[#8E8E98] leading-snug">{tpl.tagline}</p>
+                </div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-accent">
+                  Load Starter Plan →
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       )}
 
-      {/* ACTIVE ATHLETE DASHBOARD: Stacked Weekly Lineup (Day 1..N) + This Week Summary */}
+      {/* ACTIVE ATHLETE DASHBOARD: Stacked Weekly Lineup OR Clean No-Plan Quick Log */}
       {!isFirstTimeGuest && (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+          {/* Clean No-Plan Quick Log Card when user chose "No — Just Log Workouts" */}
+          {routines.length === 0 && (
+            <div className="md:col-span-7 rounded-3xl border border-white/10 bg-[#121216] p-5 space-y-4">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
+                  FREE-FORM TRAINING
+                </p>
+                <h2 className="font-display italic text-2xl font-black uppercase leading-none text-white">
+                  LOG TODAY&apos;S WORKOUT
+                </h2>
+                <p className="mt-1 text-xs text-[#8E8E98]">
+                  No weekly plan needed — log a group class or start an open lifting session right now.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={onOpenQuickLogClass}
+                  className="flex items-center justify-center gap-2 rounded-2xl bg-accent py-4 px-4 font-display text-xl font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
+                >
+                  <Sparkles className="w-5 h-5" />
+                  Log Group Class
+                </button>
+                <button
+                  type="button"
+                  onClick={onStartQuickWorkout}
+                  className="flex items-center justify-center gap-2 rounded-2xl border border-accent/40 bg-accent/12 py-4 px-4 font-display text-xl font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
+                >
+                  <Dumbbell className="w-5 h-5" />
+                  Quick Lift
+                </button>
+              </div>
+              <div className="pt-1 flex items-center justify-between border-t border-white/8 text-xs">
+                <span className="text-[#8E8E98]">Want a repeatable weekly schedule?</span>
+                <button
+                  type="button"
+                  onClick={onOpenSetupWizard}
+                  className="font-black uppercase text-accent hover:underline"
+                >
+                  Build a Plan →
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Vertical Weekly Plan Checklist (Day 1 Green Done -> Day 2 Up Next -> Day 3 -> Day 4 -> Day 5) */}
           {routines.length > 0 && (
             <div className="md:col-span-7 rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3">

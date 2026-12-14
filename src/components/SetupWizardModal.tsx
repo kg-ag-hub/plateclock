@@ -1,12 +1,12 @@
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
   Check,
   Cloud,
   Dumbbell,
   Eye,
-  Flame,
-  Pencil,
+  LogIn,
   Repeat,
   Sparkles,
   Trees,
@@ -43,6 +43,7 @@ export interface SetupWizardModalProps {
   canDismiss: boolean;
   isNewPlanMode?: boolean;
   isPreviewMode?: boolean;
+  startAtWelcome?: boolean;
   isSignedIn?: boolean;
   onPreviewAccent?: (accent: AccentThemeId) => void;
   onChangeUnit?: (unit: WeightUnit) => void;
@@ -52,6 +53,7 @@ export interface SetupWizardModalProps {
     initialBarId?: string
   ) => void;
   onOpenCloudSignIn?: () => void;
+  onSkipPlan?: () => void;
   onComplete: (result: {
     planName: string;
     email: string;
@@ -71,7 +73,7 @@ export interface SetupWizardModalProps {
   onClose: () => void;
 }
 
-type DayCategory = 'strength' | 'class' | 'outdoor' | 'hiit' | 'custom' | 'repeat';
+type DayCategory = 'weights' | 'class' | 'outdoor' | 'repeat';
 
 interface DaySlot {
   category: DayCategory;
@@ -79,7 +81,7 @@ interface DaySlot {
   weekday?: number; // 0=Sun..6=Sat
 }
 
-const BIG_TILES: Array<{
+const DAY_TILES: Array<{
   id: DayCategory;
   label: string;
   sub: string;
@@ -89,9 +91,9 @@ const BIG_TILES: Array<{
   accentText: string;
 }> = [
   {
-    id: 'strength',
-    label: 'Strength / Gym',
-    sub: 'Preset lift split',
+    id: 'weights',
+    label: 'Weights / Gym',
+    sub: 'Blank lifting day',
     icon: Dumbbell,
     accentBg: 'bg-accent/18',
     accentBorder: 'border-accent',
@@ -100,7 +102,7 @@ const BIG_TILES: Array<{
   {
     id: 'class',
     label: 'Group Class',
-    sub: 'Pick class in Plan',
+    sub: 'HIIT, Yoga, Cycle…',
     icon: Sparkles,
     accentBg: 'bg-purple-500/18',
     accentBorder: 'border-purple-400',
@@ -109,29 +111,11 @@ const BIG_TILES: Array<{
   {
     id: 'outdoor',
     label: 'Outdoor / Run',
-    sub: 'Run, walk, stairs',
+    sub: 'Run, walk, cardio',
     icon: Trees,
     accentBg: 'bg-emerald-500/18',
     accentBorder: 'border-emerald-400',
     accentText: 'text-emerald-300',
-  },
-  {
-    id: 'hiit',
-    label: 'HIIT / Core',
-    sub: 'Conditioning & abs',
-    icon: Flame,
-    accentBg: 'bg-[#FF4D5E]/18',
-    accentBorder: 'border-[#FF4D5E]',
-    accentText: 'text-[#FF7582]',
-  },
-  {
-    id: 'custom',
-    label: 'Custom Lift',
-    sub: 'Build your own',
-    icon: Pencil,
-    accentBg: 'bg-sky-500/18',
-    accentBorder: 'border-sky-400',
-    accentText: 'text-sky-300',
   },
   {
     id: 'repeat',
@@ -155,7 +139,7 @@ const WEEKDAY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: '6', label: 'Sat' },
 ];
 
-const STRENGTH_SPLITS: Array<{
+const OPTIONAL_STARTER_SPLITS: Array<{
   title: string;
   tag: RoutineTag;
   exerciseIds: string[];
@@ -163,66 +147,29 @@ const STRENGTH_SPLITS: Array<{
   {
     title: 'UPPER BODY',
     tag: 'POWER',
-    exerciseIds: ['bench-press', 'pull-ups', 'overhead-press', 'bicep-curl', 'skull-crushers'],
+    exerciseIds: ['bench-press', 'pull-ups', 'overhead-press', 'bicep-curl'],
   },
   {
     title: 'LEGS & CORE',
     tag: 'STRENGTH',
-    exerciseIds: ['back-squat', 'deadlift', 'walking-lunges', 'calf-raise', 'crunches'],
+    exerciseIds: ['back-squat', 'deadlift', 'walking-lunges', 'crunches'],
   },
   {
     title: 'BACK & ARMS',
     tag: 'HYPERTROPHY',
-    exerciseIds: ['barbell-row', 'pull-ups', 'incline-db-press', 'bicep-curl', 'forearm-curl'],
+    exerciseIds: ['barbell-row', 'pull-ups', 'incline-db-press', 'bicep-curl'],
   },
   {
     title: 'FULL BODY',
     tag: 'STRENGTH',
-    exerciseIds: ['back-squat', 'bench-press', 'pull-ups', 'push-press', 'crunches'],
+    exerciseIds: ['back-squat', 'bench-press', 'pull-ups', 'push-press'],
   },
 ];
 
-function defaultDaySlots(count: number): DaySlot[] {
-  const byCount: Record<number, Array<{ cat: DayCategory; rep?: number }>> = {
-    1: [{ cat: 'strength' }],
-    2: [{ cat: 'strength' }, { cat: 'strength' }],
-    3: [{ cat: 'strength' }, { cat: 'strength' }, { cat: 'outdoor' }],
-    4: [
-      { cat: 'strength' },
-      { cat: 'strength' },
-      { cat: 'repeat', rep: 0 },
-      { cat: 'repeat', rep: 1 },
-    ],
-    5: [
-      { cat: 'strength' },
-      { cat: 'strength' },
-      { cat: 'repeat', rep: 0 },
-      { cat: 'repeat', rep: 1 },
-      { cat: 'outdoor' },
-    ],
-    6: [
-      { cat: 'strength' },
-      { cat: 'strength' },
-      { cat: 'class' },
-      { cat: 'repeat', rep: 0 },
-      { cat: 'repeat', rep: 1 },
-      { cat: 'outdoor' },
-    ],
-    7: [
-      { cat: 'strength' },
-      { cat: 'strength' },
-      { cat: 'class' },
-      { cat: 'outdoor' },
-      { cat: 'repeat', rep: 0 },
-      { cat: 'repeat', rep: 1 },
-      { cat: 'hiit' },
-    ],
-  };
-
-  const pattern = byCount[count] ?? byCount[4];
-  return Array.from({ length: 7 }, (_, i) => ({
-    category: pattern[i]?.cat ?? 'strength',
-    repeatOfIndex: pattern[i]?.rep ?? 0,
+function defaultDaySlots(): DaySlot[] {
+  return Array.from({ length: 7 }, () => ({
+    category: 'weights' as DayCategory,
+    repeatOfIndex: 0,
     weekday: undefined,
   }));
 }
@@ -245,36 +192,33 @@ export function SetupWizardModal({
   canDismiss,
   isNewPlanMode = false,
   isPreviewMode = false,
+  startAtWelcome = false,
   isSignedIn = false,
   onOpenCloudSignIn,
+  onSkipPlan,
   onComplete,
   onClose,
 }: SetupWizardModalProps) {
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<0 | 1 | 2>(startAtWelcome ? 0 : 1);
   const [weeklyDays, setWeeklyDays] = useState<number>(
-    isPreviewMode ? 4 : Math.min(7, Math.max(1, initialWeeklyDays || 4))
+    isPreviewMode ? 3 : Math.min(7, Math.max(1, initialWeeklyDays || 3))
   );
   const [planName, setPlanName] = useState<string>(() => {
-    if (isPreviewMode) return 'My Workout Plan';
+    if (isPreviewMode) return 'My Plan';
     if (isNewPlanMode) return '';
     return initialPlanName && initialPlanName !== 'MY GARAGE PLAN'
       ? initialPlanName
-      : 'My Workout Plan';
+      : 'My Plan';
   });
-  const [daySlots, setDaySlots] = useState<DaySlot[]>(() =>
-    defaultDaySlots(isPreviewMode ? 4 : Math.min(7, Math.max(1, initialWeeklyDays || 4)))
-  );
-  const [previewDone, setPreviewDone] = useState(false);
+  const [daySlots, setDaySlots] = useState<DaySlot[]>(defaultDaySlots);
+  // OFF by default so ZERO unwanted exercises are dumped into a user's plan!
+  const [fillStarterMoves, setFillStarterMoves] = useState<boolean>(false);
+  const [previewResult, setPreviewResult] = useState<'plan' | 'skip' | null>(null);
 
   const exMap = useMemo(
     () => new Map(exercises.map((e) => [e.id, e])),
     [exercises]
   );
-
-  const handleSelectDays = (count: number) => {
-    setWeeklyDays(count);
-    setDaySlots(defaultDaySlots(count));
-  };
 
   const updateSlot = (idx: number, patch: Partial<DaySlot>) => {
     setDaySlots((prev) =>
@@ -287,17 +231,15 @@ export function SetupWizardModal({
     const stamp = Date.now().toString(36);
     const activeSlots = daySlots.slice(0, weeklyDays);
 
-    // Count non-repeat strength days so 1 day = Full Body, 2+ days = Upper / Legs / Back / Full Body
-    const uniqueStrengthCount = activeSlots.filter((s) => s.category === 'strength').length;
-    const strengthSplitIndexBySlot = new Map<number, number>();
-    let seenStrength = 0;
+    const uniqueWeightsCount = activeSlots.filter((s) => s.category === 'weights').length;
+    const weightsSplitIdxBySlot = new Map<number, number>();
+    let seenWeights = 0;
     activeSlots.forEach((slot, idx) => {
-      if (slot.category === 'strength') {
-        strengthSplitIndexBySlot.set(idx, seenStrength++);
+      if (slot.category === 'weights') {
+        weightsSplitIdxBySlot.set(idx, seenWeights++);
       }
     });
 
-    // Assign repeatGroupIds for any day that another day repeats
     const repeatGroupBySourceIdx = new Map<number, string>();
     activeSlots.forEach((slot, idx) => {
       if (slot.category === 'repeat' && idx > 0) {
@@ -349,7 +291,7 @@ export function SetupWizardModal({
         return {
           id: `rt-${stamp}-${dayIdx + 1}`,
           name: `${dayPrefix} — GROUP CLASS`,
-          subtitle: 'Tap Edit in Plan to pick exact class & length',
+          subtitle: 'Pick exact class & length in Plan or at check-in',
           tag: 'GROUP CLASS',
           accent: 'chalk',
           repeatGroupId,
@@ -368,7 +310,7 @@ export function SetupWizardModal({
         return {
           id: `rt-${stamp}-${dayIdx + 1}`,
           name: `${dayPrefix} — OUTDOOR / RUN`,
-          subtitle: 'Outdoor Run — tweak distance or swap to Walk/Stairs in Plan',
+          subtitle: 'Run, walk, or outdoor cardio',
           tag: 'RUN / CARDIO',
           accent: 'crimson',
           repeatGroupId,
@@ -378,44 +320,26 @@ export function SetupWizardModal({
         };
       }
 
-      if (effectiveSlot.category === 'hiit') {
-        const ids = ['push-ups', 'walking-lunges', 'crunches', 'plank-hold'];
-        const exList = buildExercisesForIds(ids, dayIdx);
+      // Weights / Gym: BLANK by default (zero junk!) unless user explicitly opted into starter suggestions
+      if (!fillStarterMoves) {
         return {
           id: `rt-${stamp}-${dayIdx + 1}`,
-          name: `${dayPrefix} — HIIT & CORE`,
-          subtitle: 'Push-Ups, Lunges, Crunches, Plank',
-          tag: 'METCON',
-          accent: 'crimson',
-          repeatGroupId,
-          scheduledWeekday: slot.weekday,
-          exercises: exList,
-          createdAt: nowIso,
-        };
-      }
-
-      if (effectiveSlot.category === 'custom') {
-        const ids = ['bench-press', 'back-squat', 'pull-ups'];
-        const exList = buildExercisesForIds(ids, dayIdx);
-        return {
-          id: `rt-${stamp}-${dayIdx + 1}`,
-          name: `${dayPrefix} — CUSTOM WORKOUT`,
-          subtitle: 'Tap Edit in Plan to add your own exercises & weights',
+          name: `${dayPrefix} — WEIGHTS / GYM`,
+          subtitle: 'Tap Add Exercises to pick your moves',
           tag: 'STRENGTH',
           accent: 'volt',
           repeatGroupId,
           scheduledWeekday: slot.weekday,
-          exercises: exList,
+          exercises: [],
           createdAt: nowIso,
         };
       }
 
-      // Strength / Gym preset (auto-varied cleanly across days!)
       const splitIdx =
-        uniqueStrengthCount <= 1
-          ? 3 // Full Body
-          : (strengthSplitIndexBySlot.get(sourceIdx) ?? 0) % STRENGTH_SPLITS.length;
-      const split = STRENGTH_SPLITS[splitIdx];
+        uniqueWeightsCount <= 1
+          ? 3
+          : (weightsSplitIdxBySlot.get(sourceIdx) ?? 0) % OPTIONAL_STARTER_SPLITS.length;
+      const split = OPTIONAL_STARTER_SPLITS[splitIdx];
       const exList = buildExercisesForIds(split.exerciseIds, dayIdx);
       const subtitleNames = split.exerciseIds
         .slice(0, 4)
@@ -452,9 +376,9 @@ export function SetupWizardModal({
     return initialLocation || 'gym';
   };
 
-  const handleFinish = () => {
+  const handleFinishPlan = () => {
     if (isPreviewMode) {
-      setPreviewDone(true);
+      setPreviewResult('plan');
       return;
     }
 
@@ -479,16 +403,26 @@ export function SetupWizardModal({
     });
   };
 
+  const handleSkipPlan = () => {
+    if (isPreviewMode) {
+      setPreviewResult('skip');
+      return;
+    }
+    if (onSkipPlan) {
+      onSkipPlan();
+    } else {
+      onClose();
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm p-0 sm:p-4">
-      <div className="flex max-h-[94dvh] w-full max-w-[520px] flex-col rounded-t-3xl sm:rounded-3xl border border-accent/40 bg-[#101015] shadow-2xl overflow-hidden">
+      <div className="flex max-h-[94dvh] w-full max-w-[500px] flex-col rounded-t-3xl sm:rounded-3xl border border-accent/40 bg-[#101015] shadow-2xl overflow-hidden">
         {/* Safe Preview Banner */}
         {isPreviewMode && (
-          <div className="flex items-center justify-between gap-2 bg-sky-500/18 border-b border-sky-400/35 px-4 py-2 text-[11px] font-black text-sky-200">
-            <span className="inline-flex items-center gap-1.5">
-              <Eye className="w-3.5 h-3.5 shrink-0 text-sky-300" />
-              PREVIEW MODE — Your real plan &amp; account will NOT be changed
-            </span>
+          <div className="flex items-center gap-1.5 bg-sky-500/18 border-b border-sky-400/35 px-4 py-2 text-[11px] font-black text-sky-200">
+            <Eye className="w-3.5 h-3.5 shrink-0 text-sky-300" />
+            <span>PREVIEW MODE — Your real plan &amp; account won&apos;t be changed</span>
           </div>
         )}
 
@@ -496,10 +430,16 @@ export function SetupWizardModal({
         <div className="flex items-center justify-between border-b border-white/10 bg-[#14141B] px-5 py-3.5">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-accent">
-              STEP {step} OF 2 • QUICK PLAN SETUP
+              {step === 0
+                ? 'WELCOME TO PLATECLOCK'
+                : `STEP ${step} OF 2 • QUICK PLAN`}
             </p>
             <h2 className="font-display italic text-2xl font-black uppercase leading-none text-white">
-              {step === 1 ? 'HOW MANY DAYS?' : 'TAP EACH DAY'}
+              {step === 0
+                ? 'GET STARTED'
+                : step === 1
+                ? 'HOW MANY DAYS?'
+                : 'PICK EACH DAY'}
             </h2>
           </div>
           {canDismiss && (
@@ -514,28 +454,9 @@ export function SetupWizardModal({
           )}
         </div>
 
-        {/* Non-pushy guest notice */}
-        {(!isSignedIn || isPreviewMode) && (
-          <div className="flex items-center justify-between gap-2 border-b border-white/8 bg-[#121218] px-5 py-2 text-[11px] text-[#B4B4BE]">
-            <span className="inline-flex items-center gap-1.5">
-              <Cloud className="w-3.5 h-3.5 text-accent shrink-0" />
-              No sign-in needed — sign in anytime to save your info.
-            </span>
-            {onOpenCloudSignIn && !isPreviewMode && (
-              <button
-                type="button"
-                onClick={onOpenCloudSignIn}
-                className="shrink-0 font-black uppercase text-accent hover:underline"
-              >
-                Sign In
-              </button>
-            )}
-          </div>
-        )}
-
         {/* Scrollable Mobile-First Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-5 space-y-5">
-          {previewDone ? (
+        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+          {previewResult ? (
             <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-5 text-center space-y-3">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500 text-[#09090B]">
                 <Check className="w-6 h-6 stroke-[3]" />
@@ -544,19 +465,30 @@ export function SetupWizardModal({
                 PREVIEW COMPLETE!
               </h3>
               <p className="text-xs text-[#C4C4CC] leading-relaxed">
-                A new user would now land straight on <strong className="text-white">PLAN</strong> with their{' '}
-                <strong className="text-accent">{weeklyDays}-day plan</strong> ready to fine-tune classes, exercises &amp; weights. None of your real data was touched.
+                {previewResult === 'skip' ? (
+                  <>
+                    A new user who taps <strong className="text-white">No — Just Log Workouts</strong> lands straight on a clean <strong className="text-accent">WORKOUT</strong> screen with zero fake days — just big buttons for <strong className="text-white">Log Group Class</strong> and <strong className="text-white">Quick Lift</strong>.
+                  </>
+                ) : (
+                  <>
+                    A new user now lands on <strong className="text-white">PLAN</strong> with ONLY their{' '}
+                    <strong className="text-accent">{weeklyDays} chosen days</strong>
+                    {fillStarterMoves
+                      ? ' (with suggested starter exercises).'
+                      : ' — clean & blank with zero unwanted exercises dumped in!'}
+                  </>
+                )}
               </p>
               <div className="flex items-center justify-center gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => {
-                    setPreviewDone(false);
-                    setStep(1);
+                    setPreviewResult(null);
+                    setStep(startAtWelcome ? 0 : 1);
                   }}
                   className="rounded-xl border border-white/15 bg-white/6 px-4 py-2 text-xs font-black uppercase tracking-wider text-white"
                 >
-                  Replay
+                  Replay Preview
                 </button>
                 <button
                   type="button"
@@ -567,9 +499,81 @@ export function SetupWizardModal({
                 </button>
               </div>
             </div>
+          ) : step === 0 ? (
+            /* SCREEN 1: SIMPLE YES/NO QUESTION — DO YOU WANT A WEEKLY PLAN? */
+            <div className="space-y-4 py-1">
+              <div className="space-y-1.5 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-ink shadow-accent-soft">
+                  <Dumbbell className="w-6 h-6 stroke-[2.5]" />
+                </div>
+                <h3 className="pt-2 font-display italic text-3xl font-black uppercase leading-tight text-white">
+                  DO YOU WANT TO SET UP A WEEKLY PLAN?
+                </h3>
+                <p className="text-xs text-[#9A9AA6] max-w-sm mx-auto leading-relaxed">
+                  Zero junk pre-loaded. Build a simple weekly schedule in 15 seconds, or skip straight to logging classes &amp; workouts.
+                </p>
+              </div>
+
+              <div className="space-y-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 text-left text-accent-ink shadow-accent-soft active:scale-[0.98] transition-all"
+                >
+                  <div>
+                    <p className="font-display italic text-2xl font-black uppercase leading-none">
+                      YES — SET UP MY PLAN
+                    </p>
+                    <p className="mt-1 text-[11px] font-bold opacity-85">
+                      Pick how many days &amp; what you do each day
+                    </p>
+                  </div>
+                  <ArrowRight className="w-6 h-6 shrink-0 stroke-[2.8]" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSkipPlan}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[#16161F] px-5 py-4 text-left text-white hover:border-accent/45 active:scale-[0.98] transition-all"
+                >
+                  <div>
+                    <p className="font-display italic text-2xl font-black uppercase leading-none">
+                      NO — JUST LOG WORKOUTS
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#9A9AA6]">
+                      Skip planning — log a class or workout anytime
+                    </p>
+                  </div>
+                  <Activity className="w-5 h-5 shrink-0 text-accent" />
+                </button>
+              </div>
+
+              {/* Non-pushy sign-in footer */}
+              <div className="pt-2 border-t border-white/8 text-center space-y-2">
+                <p className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#8E8E98]">
+                  <Cloud className="w-3.5 h-3.5 text-accent shrink-0" />
+                  No account needed to start — sign in anytime to save your info.
+                </p>
+                {(!isSignedIn || isPreviewMode) && onOpenCloudSignIn && !isPreviewMode && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenCloudSignIn();
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-accent hover:underline"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      Already have an account? Sign In
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           ) : step === 1 ? (
+            /* SCREEN 2: HOW MANY DAYS PER WEEK? */
             <>
-              {/* Big Mobile-First Day Selector (1–7) */}
               <div className="space-y-2.5">
                 <p className="text-xs font-black uppercase tracking-wider text-white">
                   1. How many days per week do you train?
@@ -581,7 +585,7 @@ export function SetupWizardModal({
                       <button
                         key={n}
                         type="button"
-                        onClick={() => handleSelectDays(n)}
+                        onClick={() => setWeeklyDays(n)}
                         className={`flex h-14 items-center justify-center rounded-2xl border font-display italic text-2xl font-black transition-all active:scale-95 ${
                           active
                             ? 'border-accent bg-accent text-accent-ink shadow-accent-soft'
@@ -595,36 +599,31 @@ export function SetupWizardModal({
                 </div>
               </div>
 
-              {/* Plan Name Input */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-black uppercase tracking-wider text-white">
-                  2. Name your plan
+                  2. Plan name
                 </label>
                 <input
                   type="text"
                   maxLength={40}
                   value={planName}
                   onChange={(e) => setPlanName(e.target.value)}
-                  placeholder="e.g. My Workout Plan, 4-Day Split, Classes + Lift"
+                  placeholder="e.g. My Plan, Gym + Classes, 3-Day Split"
                   className="w-full rounded-2xl border border-white/15 bg-[#0B0B10] px-4 py-3.5 text-sm font-bold text-white placeholder:text-[#5E5E6A] focus:border-accent focus:outline-none"
                 />
-                <p className="text-[11px] text-[#8E8E98]">
-                  Next you&apos;ll tap a big category tile for each day — then fine-tune any classes or exercises on PLAN.
-                </p>
               </div>
             </>
           ) : (
-            /* STEP 2: 5–6 BIG VISUAL CATEGORY TILES PER DAY */
+            /* SCREEN 3: SIMPLE 3-4 TILE PICKER PER DAY — BLANK BY DEFAULT! */
             <div className="space-y-3.5">
               <p className="text-xs text-[#A1A1AA] leading-relaxed">
-                Tap a category for each day — you&apos;ll fine-tune exact classes, moves, and weights right on{' '}
-                <strong className="text-white">PLAN</strong> next.
+                Tap what kind of day each one is. Weights days start <strong className="text-white">clean &amp; blank</strong> so you only add what you actually do.
               </p>
 
               {Array.from({ length: weeklyDays }, (_, idx) => {
                 const slot = daySlots[idx];
                 const tilesForDay =
-                  idx === 0 ? BIG_TILES.filter((t) => t.id !== 'repeat') : BIG_TILES;
+                  idx === 0 ? DAY_TILES.filter((t) => t.id !== 'repeat') : DAY_TILES;
 
                 return (
                   <div
@@ -654,8 +653,11 @@ export function SetupWizardModal({
                       </select>
                     </div>
 
-                    {/* 5–6 Big Fire Category Tiles (Mobile-First 2x3 Grid) */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div
+                      className={`grid gap-2 ${
+                        idx === 0 ? 'grid-cols-3' : 'grid-cols-2'
+                      }`}
+                    >
                       {tilesForDay.map((tile) => {
                         const Icon = tile.icon;
                         const active = slot.category === tile.id;
@@ -672,9 +674,9 @@ export function SetupWizardModal({
                                     : slot.repeatOfIndex,
                               })
                             }
-                            className={`flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all active:scale-95 ${
+                            className={`flex items-center gap-2 rounded-2xl border px-2.5 py-2.5 text-left transition-all active:scale-95 ${
                               active
-                                ? `${tile.accentBorder} ${tile.accentBg} ${tile.accentText} shadow-sm`
+                                ? `${tile.accentBorder} ${tile.accentBg} ${tile.accentText}`
                                 : 'border-white/8 bg-[#0C0C11] text-white/80 hover:border-white/25'
                             }`}
                           >
@@ -696,9 +698,8 @@ export function SetupWizardModal({
                       })}
                     </div>
 
-                    {/* If Repeat Day is selected, show compact 1-tap Day 1 / Day 2 chips */}
                     {slot.category === 'repeat' && idx > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E8E98]">
                           Repeat:
                         </span>
@@ -724,42 +725,67 @@ export function SetupWizardModal({
                   </div>
                 );
               })}
+
+              {/* Opt-In Starter Moves Toggle (OFF by default — zero unwanted junk!) */}
+              <label className="flex items-start gap-2.5 rounded-2xl border border-white/8 bg-[#121218] p-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={fillStarterMoves}
+                  onChange={(e) => setFillStarterMoves(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#FFB800] rounded"
+                />
+                <span className="text-[11px] text-[#B4B4BE] leading-snug">
+                  <strong className="text-white">Suggest starter exercises</strong> for my Weights days{' '}
+                  <span className="text-[#7A7A86]">(leave unchecked to start blank and add your own)</span>
+                </span>
+              </label>
             </div>
           )}
         </div>
 
-        {/* Bottom Sticky Mobile-First Action Bar */}
-        {!previewDone && (
+        {/* Bottom Sticky Action Bar (Steps 1 & 2 only) */}
+        {!previewResult && step !== 0 && (
           <div className="border-t border-white/10 bg-[#14141B] px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] flex items-center gap-2.5">
-            {step === 2 ? (
+            {step === 1 ? (
+              <>
+                {startAtWelcome && (
+                  <button
+                    type="button"
+                    onClick={() => setStep(0)}
+                    className="inline-flex h-12 items-center justify-center gap-1 rounded-2xl border border-white/12 bg-white/5 px-4 text-xs font-black uppercase tracking-wider text-white active:scale-95"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Back
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="flex-1 inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-5 font-display text-xl font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
+                >
+                  Next
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </>
+            ) : (
               <>
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl border border-white/12 bg-white/5 px-4 text-xs font-black uppercase tracking-wider text-white active:scale-95"
+                  className="inline-flex h-12 items-center justify-center gap-1 rounded-2xl border border-white/12 bg-white/5 px-4 text-xs font-black uppercase tracking-wider text-white active:scale-95"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   Back
                 </button>
                 <button
                   type="button"
-                  onClick={handleFinish}
+                  onClick={handleFinishPlan}
                   className="flex-1 inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-5 font-display text-xl font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
                 >
-                  <Sparkles className="w-4 h-4" />
                   {isPreviewMode ? 'Finish Preview' : 'Go to My Plan'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="w-full inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-accent px-5 font-display text-xl font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
-              >
-                Next: Tap Each Day
-                <ArrowRight className="w-4 h-4" />
-              </button>
             )}
           </div>
         )}

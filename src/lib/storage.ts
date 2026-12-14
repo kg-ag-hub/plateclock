@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, STARTER_ROUTINES } from '../data/catalog';
+import { DEFAULT_SETTINGS } from '../data/catalog';
 import type { ActiveWorkout, AppSettings, ExerciseDef, WorkoutRoutine, WorkoutSession } from '../types';
 
 const KEYS = {
@@ -62,7 +62,7 @@ export function clearAllPlateclockData() {
 }
 
 export function loadRoutines(): WorkoutRoutine[] {
-  return readJSON<WorkoutRoutine[]>(KEYS.ROUTINES, STARTER_ROUTINES);
+  return readJSON<WorkoutRoutine[]>(KEYS.ROUTINES, []);
 }
 
 export function saveRoutines(routines: WorkoutRoutine[]) {

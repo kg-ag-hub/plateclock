@@ -19,7 +19,7 @@ import { SetupWizardModal } from './components/SetupWizardModal';
 import { SponsorsView } from './components/SponsorsView';
 import { StudioClockView } from './components/StudioClockView';
 import { WorkoutsHomeView } from './components/WorkoutsHomeView';
-import { BUILTIN_EXERCISES, DEFAULT_SETTINGS, STARTER_ROUTINES, buildDemoSessions, estimateSessionCalories } from './data/catalog';
+import { BUILTIN_EXERCISES, DEFAULT_SETTINGS, buildDemoSessions, estimateSessionCalories } from './data/catalog';
 import type { StarterPlanTemplate } from './data/starterTemplates';
 import {
   detectPRsForWorkout,
@@ -165,6 +165,7 @@ export function App() {
   const [setupWizardOpen, setSetupWizardOpen] = useState(false);
   const [setupWizardNewPlanMode, setSetupWizardNewPlanMode] = useState(false);
   const [setupWizardPreviewMode, setSetupWizardPreviewMode] = useState(false);
+  const [setupWizardStartAtWelcome, setSetupWizardStartAtWelcome] = useState(false);
   const [completedSummary, setCompletedSummary] = useState<{
     session: WorkoutSession;
     debrief: SessionDebrief;
@@ -1367,19 +1368,22 @@ export function App() {
 
   const handleResetPlanKeepHistory = () => {
     clearPlanKeepHistory();
-    setRoutines(STARTER_ROUTINES);
+    setRoutines([]);
     setSettings({ ...DEFAULT_SETTINGS });
     setActiveWorkout(null);
     setRestTimer(INITIAL_REST_TIMER);
     setCompletedSummary(null);
     setSettingsOpen(false);
     setTab('WORKOUT');
+    setSetupWizardPreviewMode(false);
+    setSetupWizardNewPlanMode(false);
+    setSetupWizardStartAtWelcome(true);
     setSetupWizardOpen(true);
   };
 
   const handleFactoryReset = () => {
     clearAllPlateclockData();
-    setRoutines(STARTER_ROUTINES);
+    setRoutines([]);
     setSessions([]);
     setCustomExercises([]);
     setSettings({ ...DEFAULT_SETTINGS });
@@ -1388,7 +1392,36 @@ export function App() {
     setCompletedSummary(null);
     setSettingsOpen(false);
     setTab('WORKOUT');
+    setSetupWizardPreviewMode(false);
+    setSetupWizardNewPlanMode(false);
+    setSetupWizardStartAtWelcome(true);
     setSetupWizardOpen(true);
+  };
+
+  const handleStartQuickWorkout = () => {
+    unlockAudio();
+    void acquireScreenWakeLock();
+    setActiveWorkout({
+      routineId: `quick-${Date.now().toString(36)}`,
+      routineName: 'QUICK WORKOUT',
+      tag: 'STRENGTH',
+      startedAt: new Date().toISOString(),
+      exercises: [],
+    });
+    setTab('WORKOUT');
+  };
+
+  const handleSkipPlanSetup = () => {
+    setSettings((prev) => ({
+      ...prev,
+      setupCompleted: true,
+      setupVersion: 4,
+    }));
+    setSetupWizardOpen(false);
+    setSetupWizardPreviewMode(false);
+    setSetupWizardNewPlanMode(false);
+    setSetupWizardStartAtWelcome(false);
+    setTab('WORKOUT');
   };
 
   const vaultRecoverableCount = useMemo(() => {
@@ -1728,8 +1761,11 @@ export function App() {
                 onOpenSetupWizard={() => {
                   setSetupWizardPreviewMode(false);
                   setSetupWizardNewPlanMode(false);
+                  setSetupWizardStartAtWelcome(false);
                   setSetupWizardOpen(true);
                 }}
+                onSkipPlan={handleSkipPlanSetup}
+                onStartQuickWorkout={handleStartQuickWorkout}
                 onApplyStarterTemplate={handleApplyStarterTemplate}
                 onStartRoutine={requestStartRoutine}
                 onOpenQuickLogClass={() => setQuickClassModal({ open: true })}
@@ -1779,6 +1815,7 @@ export function App() {
               onOpenSetupWizard={() => {
                 setSetupWizardPreviewMode(false);
                 setSetupWizardNewPlanMode(false);
+                setSetupWizardStartAtWelcome(false);
                 setSetupWizardOpen(true);
               }}
               onAssessWorkout={() => {
@@ -1960,11 +1997,13 @@ export function App() {
             onLaunchSetupWizard={() => {
               setSetupWizardPreviewMode(false);
               setSetupWizardNewPlanMode(false);
+              setSetupWizardStartAtWelcome(false);
               setSetupWizardOpen(true);
             }}
             onPreviewSetupWizard={() => {
               setSetupWizardNewPlanMode(false);
               setSetupWizardPreviewMode(true);
+              setSetupWizardStartAtWelcome(true);
               setSetupWizardOpen(true);
             }}
             onClose={() => setSettingsOpen(false)}
@@ -2019,7 +2058,9 @@ export function App() {
             existingRoutines={routines}
             isNewPlanMode={setupWizardNewPlanMode}
             isPreviewMode={setupWizardPreviewMode}
+            startAtWelcome={setupWizardStartAtWelcome}
             isSignedIn={Boolean(cloudUser)}
+            onSkipPlan={handleSkipPlanSetup}
             initialPlanName={
               setupWizardNewPlanMode
                 ? `PLAN ${savedPlans.length + 1}`
@@ -2118,15 +2159,17 @@ export function App() {
               setActiveWorkout(null);
               setSetupWizardNewPlanMode(false);
               setSetupWizardPreviewMode(false);
+              setSetupWizardStartAtWelcome(false);
               setSetupWizardOpen(false);
               setTab('PLAN');
             }}
             onClose={() => {
               if (!setupWizardPreviewMode) {
-                setSettings((prev) => ({ ...prev, setupCompleted: true, setupVersion: 3 }));
+                setSettings((prev) => ({ ...prev, setupCompleted: true, setupVersion: 4 }));
               }
               setSetupWizardNewPlanMode(false);
               setSetupWizardPreviewMode(false);
+              setSetupWizardStartAtWelcome(false);
               setSetupWizardOpen(false);
             }}
           />
