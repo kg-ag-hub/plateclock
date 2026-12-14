@@ -1,0 +1,646 @@
+import {
+  Activity,
+  Award,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Clock,
+  Download,
+  Dumbbell,
+  Flame,
+  LogIn,
+  Play,
+  ShieldCheck,
+  SlidersHorizontal,
+  Smartphone,
+  Sparkles,
+  Timer,
+  TrendingUp,
+  UserPlus,
+} from 'lucide-react';
+import { useState } from 'react';
+import { getSessionActiveCalories } from '../data/catalog';
+import {
+  STARTER_PLAN_TEMPLATES,
+  type StarterPlanTemplate,
+} from '../data/starterTemplates';
+import type { CloudUser } from '../lib/cloudSync';
+import type { AthleteProfile } from '../lib/progression';
+import { getStartOfCurrentWeekMs, isSameLocalDay, WEEKDAY_SHORT } from '../lib/week';
+import type { AppSettings, WorkoutRoutine, WorkoutSession } from '../types';
+import type { AuthMode } from './AuthModal';
+import { formatClock } from './RestTimerDock';
+
+interface HomeViewProps {
+  settings: AppSettings;
+  routines: WorkoutRoutine[];
+  sessions: WorkoutSession[];
+  profile: AthleteProfile;
+  cloudUser: CloudUser | null;
+  cloudSyncStatus: 'idle' | 'syncing' | 'synced' | 'error';
+  canInstallNative: boolean;
+  isInstalledApp: boolean;
+  onInstallApp: () => Promise<boolean>;
+  onOpenAuth: (mode: AuthMode) => void;
+  onOpenDisclosure: () => void;
+  onOpenProfile: () => void;
+  onOpenSettings: () => void;
+  onOpenSetupWizard: () => void;
+  onApplyStarterTemplate: (template: StarterPlanTemplate) => void;
+  onStartRoutine: (routine: WorkoutRoutine) => void;
+  onOpenQuickLogClass: () => void;
+  onOpenCalendar: () => void;
+  onOpenHistory: () => void;
+  onOpenClock: () => void;
+  onOpenCoachAssess: () => void;
+  onOpenBadges: () => void;
+}
+
+export function HomeView({
+  settings,
+  routines,
+  sessions,
+  profile,
+  cloudUser,
+  cloudSyncStatus,
+  canInstallNative,
+  isInstalledApp,
+  onInstallApp,
+  onOpenAuth,
+  onOpenDisclosure,
+  onOpenProfile,
+  onOpenSettings: _onOpenSettings,
+  onOpenSetupWizard,
+  onApplyStarterTemplate,
+  onStartRoutine,
+  onOpenQuickLogClass,
+  onOpenCalendar,
+  onOpenHistory,
+  onOpenClock,
+  onOpenCoachAssess,
+  onOpenBadges,
+}: HomeViewProps) {
+  const handle = settings.userId ? `@${settings.userId}` : '';
+  const displayTitle = settings.displayName?.trim() || handle;
+  const isFirstTimeGuest = !settings.setupCompleted && !cloudUser && sessions.length === 0;
+
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [showStartersForActive, setShowStartersForActive] = useState(false);
+
+  const isMobileDevice =
+    typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  const showInstallButton = !isInstalledApp;
+
+  // Weekly stats (resets every Sunday 12:00 AM local time)
+  const nowDate = new Date();
+  const weekStartMs = getStartOfCurrentWeekMs(nowDate);
+  const realSessions = sessions.filter((s) => !s.id.startsWith('demo-'));
+  const weekSessions = realSessions.filter(
+    (s) => new Date(s.completedAt).getTime() >= weekStartMs
+  );
+  const todayCompletedSessions = realSessions.filter((s) =>
+    isSameLocalDay(s.completedAt, nowDate)
+  );
+  const goalDays = Math.max(1, settings.weeklyGoalDays || routines.length || 4);
+  const weekCalories = weekSessions.reduce(
+    (sum, s) => sum + getSessionActiveCalories(s, settings),
+    0
+  );
+
+  // Determine Up Next routine:
+  // - Prefer the first routine not yet completed this week (starting from today's scheduled routine if uncompleted)
+  const todayDow = nowDate.getDay();
+  const scheduledTodayRoutine = routines.find((rt) => rt.scheduledWeekday === todayDow);
+  const completedIdsThisWeek = new Set(weekSessions.map((s) => s.routineId));
+  const lastSession = realSessions[0];
+  const lastIdx = lastSession
+    ? routines.findIndex((rt) => rt.id === lastSession.routineId)
+    : -1;
+  const completedScheduledToday = Boolean(
+    scheduledTodayRoutine &&
+      todayCompletedSessions.some((s) => s.routineId === scheduledTodayRoutine.id)
+  );
+  const nextAfterLast =
+    routines.length > 0 ? routines[(lastIdx + 1) % routines.length] : undefined;
+  const firstUnfinishedThisWeek = routines.find((rt) => !completedIdsThisWeek.has(rt.id));
+  const upNextRoutine =
+    !completedScheduledToday && scheduledTodayRoutine
+      ? scheduledTodayRoutine
+      : nextAfterLast && !completedIdsThisWeek.has(nextAfterLast.id)
+      ? nextAfterLast
+      : firstUnfinishedThisWeek ?? nextAfterLast;
+
+  const xpPct = Math.min(100, Math.round(profile.levelProgress * 100));
+
+  const handleInstallClick = async () => {
+    if (canInstallNative) {
+      await onInstallApp();
+      return;
+    }
+    setShowInstallHelp((prev) => !prev);
+  };
+
+  return (
+    <div className="px-4 md:px-6 pt-5 md:pt-7 pb-28 md:pb-12 max-w-[1040px] mx-auto space-y-5">
+      {/* Clean Athlete Hero Banner (Avatar lives once in the top bar / sidebar to keep HOME crisp & pro) */}
+      <div className="rounded-3xl border border-accent/30 bg-[#121216] p-5 studio-stripes">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-black tracking-[0.22em] text-accent">
+                  PlateClock • {profile.rankTitle}
+                </span>
+                {cloudUser ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-black uppercase text-emerald-300">
+                    <CheckCircle2 className="w-3 h-3" />
+                    {cloudSyncStatus === 'syncing' ? 'Syncing…' : 'Synced'}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/6 px-2 py-0.5 text-[10px] font-bold uppercase text-[#A1A1AA]">
+                    Guest Mode • Explore Free
+                  </span>
+                )}
+              </div>
+
+              <h1 className="truncate font-display italic text-3xl md:text-4xl font-black uppercase leading-none text-white">
+                {displayTitle ? `WELCOME, ${displayTitle}` : 'WELCOME TO PlateClock'}
+              </h1>
+
+              {/* Level & XP Progress Strip (tap to open Fighter Card) */}
+              <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                <button
+                  type="button"
+                  onClick={onOpenProfile}
+                  className="flex items-center gap-2 flex-1 min-w-[160px] max-w-[260px] text-left group"
+                  title="Open Fighter Card & Avatar Roster"
+                >
+                  <span className="font-mono-num text-[10px] font-black text-accent shrink-0 group-hover:underline">
+                    LVL {profile.level}
+                  </span>
+                  <div className="h-2 flex-1 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-accent transition-all"
+                      style={{ width: `${Math.max(6, xpPct)}%` }}
+                    />
+                  </div>
+                  <span className="font-mono-num text-[10px] font-bold text-[#8E8E98] shrink-0">
+                    {profile.totalXP} XP
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenBadges}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-extrabold text-white/85 hover:border-accent/45 hover:text-accent"
+                >
+                  <Award className="w-3 h-3 text-accent" />
+                  {profile.unlockedCount}/{profile.badges.length} Badges
+                </button>
+              </div>
+          </div>
+
+          {/* Right Side: Account / Sync or Install Actions */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!cloudUser && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('signin')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-accent/45 bg-accent/12 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('signup')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Save to Cloud
+                </button>
+              </>
+            )}
+            {showInstallButton && (
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-accent/45 bg-accent/15 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {isMobileDevice ? 'Install App' : 'Install App'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showInstallButton && showInstallHelp && (
+          <div className="mt-4 rounded-2xl border border-white/12 bg-[#0D0D12] p-3.5 text-xs text-[#C4C4CC] space-y-1.5">
+            <div className="flex items-center gap-2 font-black uppercase tracking-wider text-accent">
+              <Smartphone className="w-4 h-4 shrink-0" />
+              Install PlateClock App (Full-Screen, No Browser Bar)
+            </div>
+            <p>
+              <strong className="text-white">Android Chrome:</strong> Tap{' '}
+              <strong className="text-white">⋮</strong> (top right) →{' '}
+              <strong className="text-white">Add to Home screen / Install app</strong>.
+            </p>
+            <p>
+              <strong className="text-white">iPhone Safari:</strong> Tap{' '}
+              <strong className="text-white">Share ↑</strong> →{' '}
+              <strong className="text-white">Add to Home Screen</strong>.
+            </p>
+            <p>
+              <strong className="text-white">PC / Mac Chrome or Edge:</strong> Click the{' '}
+              <strong className="text-white">Install icon (⊕ / monitor)</strong> in the right side of the address bar, or <strong className="text-white">⋮ → Cast, save, and share → Install PlateClock</strong>.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* FIRST-TIME / EXPLORATION LAUNCHER: Browse freely, build a plan, skip plan & log, or pick a 1-tap starter! */}
+      {(isFirstTimeGuest || showStartersForActive) && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-accent">
+                NO LOGIN REQUIRED TO TRY IT OUT
+              </p>
+              <h2 className="font-display italic text-2xl font-black uppercase text-white">
+                HOW DO YOU WANT TO START?
+              </h2>
+            </div>
+            {!isFirstTimeGuest && (
+              <button
+                type="button"
+                onClick={() => setShowStartersForActive(false)}
+                className="text-xs font-bold text-[#8E8E98] hover:text-white"
+              >
+                Hide
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {/* Path 1: Guided Setup Wizard */}
+            <button
+              type="button"
+              onClick={onOpenSetupWizard}
+              className="rounded-3xl border border-accent/45 bg-accent/10 p-5 text-left hover:bg-accent/16 active:scale-[0.99] transition-all space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-accent text-accent-ink">
+                  <SlidersHorizontal className="w-5 h-5 stroke-[2.5]" />
+                </span>
+                <span className="rounded-lg bg-accent/20 px-2 py-0.5 text-[10px] font-black uppercase text-accent">
+                  2-MIN WIZARD
+                </span>
+              </div>
+              <h3 className="font-display italic text-2xl font-black uppercase text-white">
+                BUILD MY WEEKLY PLAN
+              </h3>
+              <p className="text-xs text-[#C4C4CC] leading-relaxed">
+                Pick your gym space, weekly days, lifting moves, group classes, or run days with simple stick-figure tiles.
+              </p>
+            </button>
+
+            {/* Path 2: Skip Plan — Just Log Right Now */}
+            <div className="rounded-3xl border border-white/12 bg-[#121216] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-white/8 text-accent">
+                  <Activity className="w-5 h-5" />
+                </span>
+                <span className="rounded-lg bg-white/8 px-2 py-0.5 text-[10px] font-black uppercase text-[#A1A1AA]">
+                  SKIP PLAN
+                </span>
+              </div>
+              <div>
+                <h3 className="font-display italic text-2xl font-black uppercase text-white">
+                  JUST LOG A WORKOUT NOW
+                </h3>
+                <p className="mt-0.5 text-xs text-[#8E8E98]">
+                  No setup needed — log a group class, fire up the clock, or track today on your calendar.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={onOpenQuickLogClass}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-[11px] font-black uppercase tracking-wider text-accent-ink active:scale-95"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Log Group Class
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenClock}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/6 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-white hover:border-accent/50"
+                >
+                  <Timer className="w-3.5 h-3.5 text-accent" />
+                  Interval Clock
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenCalendar}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/6 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-white hover:border-accent/50"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-accent" />
+                  Calendar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Path 3: Need Help? 1-Tap Ready-Made Starter Plans */}
+          <div className="rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
+                  NOT SURE WHERE TO START?
+                </p>
+                <h3 className="font-display italic text-xl font-black uppercase text-white">
+                  LOAD A SIMPLE STARTER PLAN IN 1 TAP
+                </h3>
+              </div>
+              <span className="text-[11px] text-[#8E8E98]">You can tweak any day or weight after</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              {STARTER_PLAN_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => onApplyStarterTemplate(tpl)}
+                  className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0D0D12] p-3.5 text-left hover:border-accent/60 hover:bg-[#15151E] active:scale-[0.99] transition-all space-y-2.5"
+                >
+                  <div className="space-y-1">
+                    <span className="inline-block rounded bg-accent/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-accent">
+                      {tpl.badge}
+                    </span>
+                    <p className="font-display italic text-lg font-black uppercase leading-tight text-white">
+                      {tpl.name}
+                    </p>
+                    <p className="text-[11px] text-[#8E8E98] leading-snug">{tpl.tagline}</p>
+                  </div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-accent">
+                    Load Starter Plan →
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ACTIVE ATHLETE DASHBOARD: Stacked Weekly Lineup (Day 1..N) + This Week Summary */}
+      {!isFirstTimeGuest && (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+          {/* Vertical Weekly Plan Checklist (Day 1 Green Done -> Day 2 Up Next -> Day 3 -> Day 4 -> Day 5) */}
+          {routines.length > 0 && (
+            <div className="md:col-span-7 rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
+                    {settings.planName || 'MY WORKOUT PLAN'}
+                  </p>
+                  <h2 className="font-display italic text-2xl font-black uppercase leading-none text-white">
+                    THIS WEEK&apos;S LINEUP
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenQuickLogClass}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/6 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-white hover:border-accent/50 hover:text-accent active:scale-95"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-accent" />
+                  Log Class
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {routines.map((rt, idx) => {
+                  const weekSession = weekSessions.find((s) => s.routineId === rt.id);
+                  const doneToday = Boolean(
+                    weekSession && isSameLocalDay(weekSession.completedAt, nowDate)
+                  );
+                  const doneThisWeek = Boolean(weekSession);
+                  const isUpNext = !doneThisWeek && upNextRoutine?.id === rt.id;
+                  const doneDayShort = weekSession
+                    ? new Date(weekSession.completedAt).toLocaleDateString(undefined, {
+                        weekday: 'short',
+                      })
+                    : '';
+                  const schedDay =
+                    typeof rt.scheduledWeekday === 'number'
+                      ? WEEKDAY_SHORT[rt.scheduledWeekday]
+                      : null;
+
+                  return (
+                    <div
+                      key={rt.id}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 transition-all ${
+                        doneThisWeek
+                          ? 'border-emerald-500/45 bg-emerald-500/[0.08]'
+                          : isUpNext
+                          ? 'border-accent/65 bg-accent/10 shadow-accent-soft'
+                          : 'border-white/8 bg-[#0D0D12] hover:border-white/20'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        {/* Number OR Green Check Circle */}
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-lg font-black ${
+                            doneThisWeek
+                              ? 'bg-emerald-500 text-[#09090B] shadow-[0_0_14px_rgba(16,185,129,0.45)]'
+                              : isUpNext
+                              ? 'bg-accent text-accent-ink'
+                              : 'bg-white/8 text-white/75'
+                          }`}
+                        >
+                          {doneThisWeek ? <Check className="w-5 h-5 stroke-[3.2]" /> : idx + 1}
+                        </span>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {doneToday && (
+                              <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-[#09090B]">
+                                DONE TODAY
+                              </span>
+                            )}
+                            {doneThisWeek && !doneToday && (
+                              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-emerald-300">
+                                DONE {doneDayShort}
+                              </span>
+                            )}
+                            {isUpNext && (
+                              <span className="rounded bg-accent px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-accent-ink">
+                                UP NEXT
+                              </span>
+                            )}
+                            {schedDay && (
+                              <span className="font-mono-num text-[10px] font-extrabold text-[#8E8E98]">
+                                {schedDay}
+                              </span>
+                            )}
+                          </div>
+
+                          <p
+                            className={`mt-0.5 truncate font-display italic text-lg sm:text-xl font-black uppercase leading-tight ${
+                              doneThisWeek ? 'text-emerald-300' : 'text-white'
+                            }`}
+                          >
+                            {rt.name.replace(/\s*\/\/\s*/g, ' — ')}
+                          </p>
+
+                          {doneThisWeek && weekSession ? (
+                            <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num text-[11px] font-bold text-emerald-300/90">
+                              <span className="inline-flex items-center gap-1 text-white/90">
+                                <Clock className="w-3 h-3 text-emerald-400" />
+                                {formatClock(weekSession.durationSeconds)}
+                              </span>
+                              {weekSession.totalVolume > 0 && (
+                                <span className="text-accent">
+                                  {weekSession.totalVolume.toLocaleString()} {settings.unit}
+                                </span>
+                              )}
+                              <span>{weekSession.totalSets} sets</span>
+                            </p>
+                          ) : (
+                            <p className="mt-0.5 truncate text-[11px] text-[#8E8E98]">
+                              {rt.subtitle}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Right Action: Prominent START on Up Next, compact Play/Replay on other rows */}
+                      <button
+                        type="button"
+                        onClick={() => onStartRoutine(rt)}
+                        className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl font-display font-black uppercase tracking-wider active:scale-95 transition-colors ${
+                          isUpNext
+                            ? 'bg-accent px-4 py-2.5 text-base text-accent-ink shadow-accent-soft'
+                            : doneThisWeek
+                            ? 'border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-2 text-[10px] font-sans font-extrabold text-emerald-300 hover:bg-emerald-500/20'
+                            : 'border border-white/12 bg-white/6 px-3 py-2 text-xs text-white/85 hover:border-accent/50 hover:text-accent'
+                        }`}
+                        title={doneThisWeek ? 'Completed this week — tap to run again' : `Start ${rt.name}`}
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        {isUpNext
+                          ? rt.tag === 'GROUP CLASS'
+                            ? 'Check In'
+                            : 'Start'
+                          : doneThisWeek
+                          ? 'Again'
+                          : 'Start'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* This Week Streak & Quick Actions */}
+          <div className="md:col-span-5 rounded-3xl border border-white/10 bg-[#121216] p-5 flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
+                    THIS WEEK
+                  </p>
+                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#6E6E78]">
+                    Resets Sun 12:00 AM
+                  </p>
+                </div>
+                <span className="font-mono-num text-xs font-black text-white">
+                  {weekSessions.length} / {goalDays} days
+                </span>
+              </div>
+              <div className="grid grid-cols-7 gap-1.5">
+                {Array.from({ length: Math.min(7, goalDays) }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`h-2.5 rounded-full ${
+                      i < weekSessions.length ? 'bg-accent shadow-accent-soft' : 'bg-white/10'
+                    }`}
+                  />
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div
+                  className="rounded-xl border border-white/8 bg-[#0C0C10] px-3 py-2"
+                  title="Net active calories burned above resting metabolism"
+                >
+                  <p className="text-[9px] font-black uppercase text-[#7A7A86]">ACTIVE BURN</p>
+                  <p className="font-mono-num text-sm font-black text-white inline-flex items-center gap-1">
+                    <Flame className="w-3.5 h-3.5 text-accent" />~{weekCalories.toLocaleString()}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenHistory}
+                  className="rounded-xl border border-white/8 bg-[#0C0C10] px-3 py-2 text-left hover:border-accent/50 transition-colors"
+                  title="Open Workout History"
+                >
+                  <p className="text-[9px] font-black uppercase text-[#7A7A86]">ALL-TIME →</p>
+                  <p className="font-mono-num text-sm font-black text-white inline-flex items-center gap-1">
+                    <Dumbbell className="w-3.5 h-3.5 text-accent" />
+                    {realSessions.length} logged
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onOpenCalendar}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 py-2 text-[11px] font-black uppercase tracking-wider text-white/85 hover:border-accent/45 hover:text-accent"
+              >
+                <Calendar className="w-3.5 h-3.5 text-accent" />
+                Calendar
+              </button>
+              <button
+                type="button"
+                onClick={onOpenCoachAssess}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 py-2 text-[11px] font-black uppercase tracking-wider text-white/85 hover:border-accent/45 hover:text-accent"
+              >
+                <TrendingUp className="w-3.5 h-3.5 text-accent" />
+                AI Assess
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subtle Footer Links: Starter Plans toggle + Data Disclosure */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/8 text-[11px]">
+        {!isFirstTimeGuest ? (
+          <button
+            type="button"
+            onClick={() => setShowStartersForActive((p) => !p)}
+            className="font-bold text-[#8E8E98] hover:text-accent transition-colors"
+          >
+            {showStartersForActive
+              ? 'Hide starter templates'
+              : 'Need a fresh plan? Browse 1-tap starter templates →'}
+          </button>
+        ) : (
+          <span className="text-[#7A7A86]">
+            Explore any tab above — sign in only when you want cross-device cloud sync.
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={onOpenDisclosure}
+          className="inline-flex items-center gap-1.5 font-bold text-[#7A7A86] hover:text-accent transition-colors"
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          Data Disclosure &amp; Privacy Policy
+        </button>
+      </div>
+    </div>
+  );
+}

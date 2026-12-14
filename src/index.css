@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-accent: var(--studio-accent);
+  --color-accent-end: var(--studio-accent-end);
+  --color-accent-ink: var(--studio-accent-ink);
+  --color-accent-tint: var(--studio-accent-tint);
+}
+
+@layer base {
+  :root,
+  :root[data-accent='gold'] {
+    --studio-bg: #09090b;
+    --studio-surface: #121216;
+    --studio-elevated: #1a1a21;
+    --studio-border: #262630;
+    --studio-accent: #ffb800;
+    --studio-accent-end: #ffd84d;
+    --studio-accent-rgb: 255, 184, 0;
+    --studio-accent-ink: #09090b;
+    --studio-accent-tint: #19150d;
+    --studio-crimson: #ff2a3c;
+    --studio-chalk: #f5f5f7;
+    --studio-muted: #8e8e98;
+  }
+
+  :root[data-accent='volt'] {
+    --studio-accent: #d4ff00;
+    --studio-accent-end: #98ff00;
+    --studio-accent-rgb: 212, 255, 0;
+    --studio-accent-ink: #09090b;
+    --studio-accent-tint: #13160e;
+  }
+
+  :root[data-accent='blood'] {
+    --studio-accent: #f26d52;
+    --studio-accent-end: #fa967d;
+    --studio-accent-rgb: 242, 109, 82;
+    --studio-accent-ink: #09090b;
+    --studio-accent-tint: #1a1210;
+  }
+
+  :root[data-accent='crimson'] {
+    --studio-accent: #ff3355;
+    --studio-accent-end: #ff6b81;
+    --studio-accent-rgb: 255, 51, 85;
+    --studio-accent-ink: #ffffff;
+    --studio-accent-tint: #1b1014;
+  }
+
+  :root[data-accent='cyan'] {
+    --studio-accent: #00e5ff;
+    --studio-accent-end: #63f3ff;
+    --studio-accent-rgb: 0, 229, 255;
+    --studio-accent-ink: #09090b;
+    --studio-accent-tint: #0d161a;
+  }
+
+  :root[data-accent='violet'] {
+    --studio-accent: #b46bff;
+    --studio-accent-end: #d6a4ff;
+    --studio-accent-rgb: 180, 107, 255;
+    --studio-accent-ink: #09090b;
+    --studio-accent-tint: #16101c;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body {
+    background-color: #09090b;
+    color: #f5f5f7;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    overscroll-behavior-y: none;
+  }
+}
+
+.font-display {
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Studio diagonal hazard stripe texture */
+.studio-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(var(--studio-accent-rgb), 0.08),
+    rgba(var(--studio-accent-rgb), 0.08) 8px,
+    transparent 8px,
+    transparent 16px
+  );
+}
+
+.studio-stripes-red {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 42, 60, 0.14),
+    rgba(255, 42, 60, 0.14) 8px,
+    transparent 8px,
+    transparent 16px
+  );
+}
+
+.studio-grid-bg {
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(var(--studio-accent-rgb), 0.07), transparent 45%),
+    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-size: 100% 100%, 28px 28px, 28px 28px;
+}
+
+@keyframes pulse-urgent {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(255, 42, 60, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 28px 4px rgba(255, 42, 60, 0.28);
+  }
+}
+
+.animate-urgent {
+  animation: pulse-urgent 1s ease-in-out infinite;
+}
+
+@keyframes flash-accent {
+  0% {
+    background-color: rgba(var(--studio-accent-rgb), 0.34);
+  }
+  100% {
+    background-color: rgba(var(--studio-accent-rgb), 0.08);
+  }
+}
+
+.animate-lock-flash {
+  animation: flash-accent 450ms ease-out forwards;
+}
+
+.shadow-accent-glow {
+  box-shadow: 0 0 20px rgba(var(--studio-accent-rgb), 0.28);
+}
+
+.shadow-accent-soft {
+  box-shadow: 0 6px 20px rgba(var(--studio-accent-rgb), 0.18);
+}
+
+/* Hide scrollbars cleanly in horizontal pills */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+}

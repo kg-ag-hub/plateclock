@@ -1,0 +1,11 @@
+name = "plateclock"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "plateclock-db"
+database_id = "4e81f3f9-c038-4eee-a24d-0c371eca6bd3"
+
+[ai]
+binding = "AI"

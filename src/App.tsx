@@ -1,0 +1,2094 @@
+import { Activity, BarChart3, Calculator, Calendar, CheckCircle2, Cloud, Dumbbell, History, Home, Megaphone, Settings, Timer, TrendingUp } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActiveWorkoutView } from './components/ActiveWorkoutView';
+import { AnalyticsView } from './components/AnalyticsView';
+import { AthleteAvatar, resolveAvatarGender } from './components/AthleteAvatar';
+import { AthleteProfileModal } from './components/AthleteProfileModal';
+import { AuthModal, type AuthMode } from './components/AuthModal';
+import { CalendarView } from './components/CalendarView';
+import { GroupClassLogModal, toLocalDateKey } from './components/GroupClassLogModal';
+import { HistoryView } from './components/HistoryView';
+import { HomeView } from './components/HomeView';
+import { PlateCalculatorModal } from './components/PlateCalculatorModal';
+import { PostWorkoutModal } from './components/PostWorkoutModal';
+import { PrivacyDisclosureModal } from './components/PrivacyDisclosureModal';
+import { ProgressCoachView } from './components/ProgressCoachView';
+import { RestTimerDock } from './components/RestTimerDock';
+import { RoutineEditorModal } from './components/RoutineEditorModal';
+import { SessionHubView } from './components/SessionHubView';
+import { SettingsModal } from './components/SettingsModal';
+import { SetupWizardModal } from './components/SetupWizardModal';
+import { SponsorsView } from './components/SponsorsView';
+import { StudioClockView } from './components/StudioClockView';
+import { WorkoutsHomeView } from './components/WorkoutsHomeView';
+import { BUILTIN_EXERCISES, DEFAULT_SETTINGS, STARTER_ROUTINES, buildDemoSessions, estimateSessionCalories } from './data/catalog';
+import type { StarterPlanTemplate } from './data/starterTemplates';
+import {
+  detectPRsForWorkout,
+  generateSessionDebrief,
+  getExerciseHistory,
+} from './lib/aiCoach';
+import { getEffectiveExerciseVolume } from './lib/bodyweight';
+import {
+  playCountdownTick,
+  playGoHorn,
+  playPRFanfare,
+  playSetLockSound,
+  unlockAudio,
+} from './lib/audio';
+import {
+  acquireScreenWakeLock,
+  clearLockScreenRestNotification,
+  getLockScreenPermission,
+  releaseScreenWakeLock,
+  requestLockScreenPermission,
+  showLockScreenRestComplete,
+  showLockScreenRestUpdate,
+  type LockScreenPermission,
+} from './lib/lockScreenTimer';
+import {
+  calculateSessionXP,
+  computeAthleteProfile,
+  type AchievementBadge,
+} from './lib/progression';
+import {
+  deleteCloudAccount,
+  fetchCloudMe,
+  logoutCloudAccount,
+  pullCloudState,
+  pushCloudState,
+  type CloudUser,
+} from './lib/cloudSync';
+import { applyAccentTheme } from './lib/theme';
+import {
+  clearAllPlateclockData,
+  clearPlanKeepHistory,
+  clearSessionsAndVault,
+  exportBackupJSON,
+  loadActiveWorkout,
+  loadCustomExercises,
+  loadHistoryVault,
+  loadRoutines,
+  loadSessions,
+  loadSettings,
+  removeSessionFromVault,
+  saveActiveWorkout,
+  saveCustomExercises,
+  saveRoutines,
+  saveSessions,
+  saveSettings,
+  type PlateclockBackup,
+} from './lib/storage';
+import type {
+  ActiveWorkout,
+  AppSettings,
+  ExerciseDef,
+  RestTimerState,
+  ScheduledCalendarItem,
+  SessionDebrief,
+  WorkoutPlanProfile,
+  WorkoutRoutine,
+  WorkoutSession,
+} from './types';
+
+type MainTab = 'HOME' | 'WORKOUTS' | 'LIVE' | 'HISTORY' | 'ANALYTICS' | 'CALENDAR' | 'CLOCK' | 'COACH' | 'SPONSORS';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+const INITIAL_REST_TIMER: RestTimerState = {
+  active: false,
+  paused: false,
+  totalSeconds: 90,
+  remainingSeconds: 0,
+  exerciseName: '',
+  setNumber: 1,
+  finishedFlash: false,
+};
+
+export function App() {
+  const [routines, setRoutines] = useState<WorkoutRoutine[]>(loadRoutines);
+  const [sessions, setSessions] = useState<WorkoutSession[]>(loadSessions);
+  const [customExercises, setCustomExercises] = useState<ExerciseDef[]>(loadCustomExercises);
+  const [settings, setSettings] = useState<AppSettings>(loadSettings);
+  const [activeWorkout, setActiveWorkout] = useState<ActiveWorkout | null>(loadActiveWorkout);
+
+  const [tab, setTab] = useState<MainTab>(() => (loadActiveWorkout() ? 'LIVE' : 'HOME'));
+  const [coachSubTab, setCoachSubTab] = useState<'COACH' | 'BADGES'>('COACH');
+  const [pendingCoachAssess, setPendingCoachAssess] = useState(false);
+  const [restTimer, setRestTimer] = useState<RestTimerState>(INITIAL_REST_TIMER);
+  const [lockScreenPerm, setLockScreenPerm] = useState<LockScreenPermission>(getLockScreenPermission);
+  const lastLockNotifSecRef = useRef<number>(-1);
+
+  const [editingRoutine, setEditingRoutine] = useState<WorkoutRoutine | null | undefined>(undefined);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [quickClassModal, setQuickClassModal] = useState<{
+    open: boolean;
+    classTypeId?: string;
+    durationMinutes?: number;
+    customLabel?: string;
+  }>({ open: false });
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthMode>('signin');
+  const openAuthModal = (mode: AuthMode = 'signin') => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  };
+  const [disclosureOpen, setDisclosureOpen] = useState(false);
+  const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
+  const [cloudConfigured, setCloudConfigured] = useState({ db: false, email: false });
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const pendingDeletedSessionIdsRef = useRef<string[]>([]);
+  const skipNextCloudPushRef = useRef<boolean>(false);
+  const isHydratingCloudRef = useRef<boolean>(false);
+  const pendingCloudRetryRef = useRef<boolean>(false);
+  const [installPromptEvent, setInstallPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalledApp, setIsInstalledApp] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+    );
+  });
+  const [plateCalcModal, setPlateCalcModal] = useState<{
+    open: boolean;
+    initialWeight?: number;
+    initialBarId?: string;
+    onApply?: (weight: number) => void;
+  }>({ open: false });
+  const [setupWizardOpen, setSetupWizardOpen] = useState(false);
+  const [setupWizardNewPlanMode, setSetupWizardNewPlanMode] = useState(false);
+  const [completedSummary, setCompletedSummary] = useState<{
+    session: WorkoutSession;
+    debrief: SessionDebrief;
+    baselineUpdated: boolean;
+    xpEarned: number;
+    leveledUpTo: number | null;
+    newBadges: AchievementBadge[];
+  } | null>(null);
+
+  const allExercises = useMemo(
+    () => [...BUILTIN_EXERCISES, ...customExercises],
+    [customExercises]
+  );
+
+  const athleteProfile = useMemo(
+    () => computeAthleteProfile(sessions, settings),
+    [sessions, settings]
+  );
+
+  // Resolve saved plans list (backwards-compatible for single-plan accounts)
+  const { savedPlans, activePlanId } = useMemo(() => {
+    const existing = Array.isArray(settings.savedPlans) ? settings.savedPlans : [];
+    if (existing.length === 0) {
+      const primaryId = settings.activePlanId || 'plan-primary';
+      return {
+        activePlanId: primaryId,
+        savedPlans: [
+          {
+            id: primaryId,
+            name: settings.planName || 'MY WORKOUT PLAN',
+            location: settings.workoutLocation,
+            weeklyGoalDays: settings.weeklyGoalDays || routines.length || 4,
+            routines,
+            updatedAt: new Date().toISOString(),
+          },
+        ] as WorkoutPlanProfile[],
+      };
+    }
+    const activeId =
+      settings.activePlanId && existing.some((p) => p.id === settings.activePlanId)
+        ? settings.activePlanId
+        : existing[0].id;
+    // Always reflect live active routines on the active plan entry
+    return {
+      activePlanId: activeId,
+      savedPlans: existing.map((p) =>
+        p.id === activeId
+          ? {
+              ...p,
+              name: settings.planName || p.name,
+              location: settings.workoutLocation,
+              weeklyGoalDays: routines.length || p.weeklyGoalDays,
+              routines,
+            }
+          : p
+      ),
+    };
+  }, [settings.savedPlans, settings.activePlanId, settings.planName, settings.workoutLocation, settings.weeklyGoalDays, routines]);
+
+  // Apply chosen Studio Accent Color immediately
+  useEffect(() => {
+    applyAccentTheme(settings.accentTheme ?? 'gold');
+  }, [settings.accentTheme]);
+
+  // Listen for Android / Chrome native PWA install prompt
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setInstallPromptEvent(null);
+      setIsInstalledApp(true);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) return false;
+    await installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice.catch(() => ({ outcome: 'dismissed' as const }));
+    setInstallPromptEvent(null);
+    if (choice.outcome === 'accepted') {
+      setIsInstalledApp(true);
+      return true;
+    }
+    return false;
+  };
+
+  // Sync to localStorage
+  useEffect(() => saveRoutines(routines), [routines]);
+  useEffect(() => saveSessions(sessions), [sessions]);
+  useEffect(() => saveCustomExercises(customExercises), [customExercises]);
+  useEffect(() => saveSettings(settings), [settings]);
+  useEffect(() => saveActiveWorkout(activeWorkout), [activeWorkout]);
+
+  // Hydrate cloud auth session on boot and pull synced state if logged in
+  const hydrateFromCloud = async (authedUser: CloudUser) => {
+    isHydratingCloudRef.current = true;
+    setCloudSyncStatus('syncing');
+    try {
+      const cloud = await pullCloudState();
+      if (cloud.hasCloudData) {
+        skipNextCloudPushRef.current = true;
+        if (Array.isArray(cloud.routines) && cloud.routines.length > 0) {
+          setRoutines(cloud.routines);
+        }
+        if (Array.isArray(cloud.customExercises)) {
+          setCustomExercises(cloud.customExercises);
+        }
+        if (cloud.settings) {
+          setSettings((prev) => ({
+            ...prev,
+            ...cloud.settings,
+            email: authedUser.email,
+            userId: authedUser.username || prev.userId,
+            geminiApiKey: prev.geminiApiKey, // always keep local device API key
+            setupCompleted: true,
+            setupVersion: 3,
+          }));
+          setSetupWizardOpen(false);
+        }
+        // Merge cloud & local sessions (respecting any cross-device historyClearedAt XP reset & filtering out preview demo logs!)
+        const cloudClearedMs = cloud.settings?.historyClearedAt
+          ? new Date(cloud.settings.historyClearedAt).getTime()
+          : 0;
+        if (cloudClearedMs > 0) {
+          clearSessionsAndVault();
+        }
+        const staleDemoCloudIds = (cloud.sessions ?? [])
+          .filter((s) => s.id.startsWith('demo-'))
+          .map((s) => s.id);
+        if (staleDemoCloudIds.length > 0) {
+          pendingDeletedSessionIdsRef.current.push(...staleDemoCloudIds);
+        }
+        setSessions((prev) => {
+          const byId = new Map<string, WorkoutSession>();
+          for (const s of cloud.sessions ?? []) {
+            if (s.id.startsWith('demo-')) continue;
+            if (!cloudClearedMs || new Date(s.completedAt).getTime() >= cloudClearedMs) {
+              byId.set(s.id, s);
+            }
+          }
+          for (const s of prev) {
+            if (s.id.startsWith('demo-')) continue;
+            if (!cloudClearedMs || new Date(s.completedAt).getTime() >= cloudClearedMs) {
+              byId.set(s.id, s);
+            }
+          }
+          const merged = Array.from(byId.values()).sort(
+            (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+          );
+          if (merged.length > 0) saveSessions(merged);
+          return merged;
+        });
+        setCloudUser(authedUser);
+        setCloudSyncStatus('synced');
+      } else {
+        // Brand-new cloud account -> upload current local plan, settings & sessions immediately!
+        skipNextCloudPushRef.current = true;
+        const nextSettings: AppSettings = {
+          ...settings,
+          email: authedUser.email,
+          userId: authedUser.username || settings.userId,
+        };
+        setSettings(nextSettings);
+        await pushCloudState({
+          settings: nextSettings,
+          routines,
+          customExercises,
+          sessions,
+        });
+        setCloudUser(authedUser);
+        setCloudSyncStatus('synced');
+      }
+    } catch {
+      setCloudUser(authedUser);
+      setCloudSyncStatus('error');
+    } finally {
+      isHydratingCloudRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    let alive = true;
+    void fetchCloudMe().then((res) => {
+      if (!alive) return;
+      setCloudConfigured(res.configured);
+      if (res.user) {
+        void hydrateFromCloud(res.user);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Debounced background cloud push whenever signed-in user updates plan, settings, or sessions
+  useEffect(() => {
+    if (!cloudUser || isHydratingCloudRef.current) return;
+    if (skipNextCloudPushRef.current) {
+      skipNextCloudPushRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setCloudSyncStatus('syncing');
+      const deletedIds = [...pendingDeletedSessionIdsRef.current];
+      pendingDeletedSessionIdsRef.current = [];
+      void pushCloudState({
+        settings: { ...settings, activePlanId, savedPlans },
+        routines,
+        customExercises,
+        sessions: sessions.filter((s) => !s.id.startsWith('demo-')),
+        deletedSessionIds: deletedIds.length > 0 ? deletedIds : undefined,
+      })
+        .then(() => {
+          pendingCloudRetryRef.current = false;
+          setCloudSyncStatus('synced');
+        })
+        .catch(() => {
+          pendingCloudRetryRef.current = true;
+          setCloudSyncStatus('error');
+        });
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [cloudUser, routines, sessions, customExercises, settings]);
+
+  // Auto-retry cloud sync the moment device comes back online or foregrounds after a gym Wi-Fi drop
+  useEffect(() => {
+    if (!cloudUser) return;
+    const retryIfNeeded = () => {
+      if (!pendingCloudRetryRef.current || isHydratingCloudRef.current) return;
+      setCloudSyncStatus('syncing');
+      void pushCloudState({
+        settings: { ...settings, activePlanId, savedPlans },
+        routines,
+        customExercises,
+        sessions: sessions.filter((s) => !s.id.startsWith('demo-')),
+      })
+        .then(() => {
+          pendingCloudRetryRef.current = false;
+          setCloudSyncStatus('synced');
+        })
+        .catch(() => {
+          pendingCloudRetryRef.current = true;
+          setCloudSyncStatus('error');
+        });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') retryIfNeeded();
+    };
+    window.addEventListener('online', retryIfNeeded);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', retryIfNeeded);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [cloudUser, settings, activePlanId, savedPlans, routines, customExercises, sessions]);
+
+  // Keep phone screen wake-locked during active workouts (re-acquires automatically when returning to app)
+  useEffect(() => {
+    if (!activeWorkout) {
+      void releaseScreenWakeLock();
+      return;
+    }
+    void acquireScreenWakeLock();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        void acquireScreenWakeLock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [Boolean(activeWorkout)]);
+
+  // Rest countdown interval engine (wall-clock endsAtMs + Android Lock-Screen notifications)
+  useEffect(() => {
+    if (!restTimer.active || restTimer.paused) return;
+
+    const tick = () => {
+      setRestTimer((prev) => {
+        if (!prev.active || prev.paused) return prev;
+        const nextRemaining = prev.endsAtMs
+          ? Math.max(0, Math.ceil((prev.endsAtMs - Date.now()) / 1000))
+          : prev.remainingSeconds - 1;
+
+        if (nextRemaining === prev.remainingSeconds && nextRemaining > 0) {
+          return prev;
+        }
+
+        if (nextRemaining > 0 && nextRemaining <= 3) {
+          playCountdownTick(settings.soundEnabled, settings.hapticsEnabled);
+        }
+
+        if (nextRemaining <= 0) {
+          playGoHorn(settings.soundEnabled, settings.hapticsEnabled);
+          void showLockScreenRestComplete({
+            exerciseName: prev.exerciseName,
+            setNumber: prev.setNumber,
+          });
+          lastLockNotifSecRef.current = -1;
+          return {
+            ...prev,
+            active: false,
+            remainingSeconds: 0,
+            endsAtMs: undefined,
+            finishedFlash: true,
+          };
+        }
+
+        // Update lock-screen countdown cleanly every 5s or in the final 5s
+        if (
+          lastLockNotifSecRef.current === -1 ||
+          nextRemaining <= 5 ||
+          Math.abs(lastLockNotifSecRef.current - nextRemaining) >= 5
+        ) {
+          lastLockNotifSecRef.current = nextRemaining;
+          void showLockScreenRestUpdate({
+            remainingSeconds: nextRemaining,
+            endsAtMs: prev.endsAtMs,
+            exerciseName: prev.exerciseName,
+            setNumber: prev.setNumber,
+          });
+        }
+
+        return { ...prev, remainingSeconds: nextRemaining };
+      });
+    };
+
+    const id = window.setInterval(tick, 500);
+    const onWakeOrSleep = () => {
+      if (document.visibilityState === 'visible') {
+        tick();
+      } else if (restTimer.active && !restTimer.paused) {
+        // Immediately refresh lock-screen notification the instant user locks their phone!
+        const rem = restTimer.endsAtMs
+          ? Math.max(0, Math.ceil((restTimer.endsAtMs - Date.now()) / 1000))
+          : restTimer.remainingSeconds;
+        if (rem > 0) {
+          void showLockScreenRestUpdate({
+            remainingSeconds: rem,
+            endsAtMs: restTimer.endsAtMs,
+            exerciseName: restTimer.exerciseName,
+            setNumber: restTimer.setNumber,
+          });
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onWakeOrSleep);
+
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onWakeOrSleep);
+    };
+  }, [
+    restTimer.active,
+    restTimer.paused,
+    restTimer.endsAtMs,
+    restTimer.exerciseName,
+    restTimer.setNumber,
+    restTimer.remainingSeconds,
+    settings.soundEnabled,
+    settings.hapticsEnabled,
+  ]);
+
+  // Auto-dismiss GO! flash after 3.5s
+  useEffect(() => {
+    if (!restTimer.finishedFlash) return;
+    const id = window.setTimeout(() => {
+      setRestTimer((prev) => ({ ...prev, finishedFlash: false }));
+    }, 3500);
+    return () => window.clearTimeout(id);
+  }, [restTimer.finishedFlash]);
+
+  const handleEnableLockScreen = async () => {
+    unlockAudio();
+    const perm = await requestLockScreenPermission();
+    setLockScreenPerm(perm);
+    if (perm === 'granted') {
+      playSetLockSound(settings.soundEnabled, settings.hapticsEnabled);
+      if (restTimer.active) {
+        void showLockScreenRestUpdate({
+          remainingSeconds: restTimer.remainingSeconds,
+          endsAtMs: restTimer.endsAtMs,
+          exerciseName: restTimer.exerciseName,
+          setNumber: restTimer.setNumber,
+          paused: restTimer.paused,
+        });
+      }
+    }
+  };
+
+  const fireRestClock = (seconds: number, exerciseName: string, setNumber: number) => {
+    unlockAudio();
+    const endsAtMs = Date.now() + seconds * 1000;
+    lastLockNotifSecRef.current = seconds;
+    setRestTimer({
+      active: true,
+      paused: false,
+      totalSeconds: seconds,
+      remainingSeconds: seconds,
+      endsAtMs,
+      exerciseName,
+      setNumber,
+      finishedFlash: false,
+    });
+    void showLockScreenRestUpdate({
+      remainingSeconds: seconds,
+      endsAtMs,
+      exerciseName,
+      setNumber,
+    });
+  };
+
+  const handleAdjustRest = (delta: number) => {
+    unlockAudio();
+    setRestTimer((prev) => {
+      const nextRemaining = Math.max(1, prev.remainingSeconds + delta);
+      const nextEndsAt = prev.paused ? undefined : Date.now() + nextRemaining * 1000;
+      lastLockNotifSecRef.current = nextRemaining;
+      void showLockScreenRestUpdate({
+        remainingSeconds: nextRemaining,
+        endsAtMs: nextEndsAt,
+        exerciseName: prev.exerciseName,
+        setNumber: prev.setNumber,
+        paused: prev.paused,
+      });
+      return {
+        ...prev,
+        totalSeconds: Math.max(5, prev.totalSeconds + Math.max(0, delta)),
+        remainingSeconds: nextRemaining,
+        endsAtMs: nextEndsAt,
+      };
+    });
+  };
+
+  const handleTogglePauseRest = () => {
+    unlockAudio();
+    setRestTimer((prev) => {
+      const nextPaused = !prev.paused;
+      const nextEndsAt = nextPaused ? undefined : Date.now() + prev.remainingSeconds * 1000;
+      void showLockScreenRestUpdate({
+        remainingSeconds: prev.remainingSeconds,
+        endsAtMs: nextEndsAt,
+        exerciseName: prev.exerciseName,
+        setNumber: prev.setNumber,
+        paused: nextPaused,
+      });
+      return {
+        ...prev,
+        paused: nextPaused,
+        endsAtMs: nextEndsAt,
+      };
+    });
+  };
+
+  const handleSkipRest = () => {
+    lastLockNotifSecRef.current = -1;
+    void clearLockScreenRestNotification();
+    setRestTimer(INITIAL_REST_TIMER);
+  };
+
+  const requestStartRoutine = (routine: WorkoutRoutine) => {
+    if (routine.tag === 'GROUP CLASS' && routine.classMeta) {
+      setQuickClassModal({
+        open: true,
+        classTypeId: routine.classMeta.classTypeId,
+        durationMinutes: routine.classMeta.durationMinutes,
+        customLabel: routine.classMeta.customLabel,
+      });
+      return;
+    }
+    launchActiveSession(routine);
+  };
+
+  const getLinkedDayNames = (target: WorkoutRoutine | null | undefined): string[] => {
+    if (!target?.repeatGroupId) return [];
+    return routines
+      .map((r, idx) => ({ r, idx }))
+      .filter(({ r }) => r.id !== target.id && r.repeatGroupId === target.repeatGroupId)
+      .map(({ idx }) => `Day ${idx + 1}`);
+  };
+
+  const cleanupOrphanRepeatGroups = (list: WorkoutRoutine[]): WorkoutRoutine[] => {
+    const counts = new Map<string, number>();
+    for (const r of list) {
+      if (r.repeatGroupId) {
+        counts.set(r.repeatGroupId, (counts.get(r.repeatGroupId) ?? 0) + 1);
+      }
+    }
+    return list.map((r) =>
+      r.repeatGroupId && (counts.get(r.repeatGroupId) ?? 0) < 2
+        ? { ...r, repeatGroupId: undefined }
+        : r
+    );
+  };
+
+  const syncRoutineToGroup = (
+    prev: WorkoutRoutine[],
+    updated: WorkoutRoutine,
+    opts?: { markPerformedAt?: string }
+  ): WorkoutRoutine[] => {
+    const groupId = updated.repeatGroupId;
+    const next = prev.map((r) => {
+      if (r.id === updated.id) {
+        return {
+          ...updated,
+          lastPerformedAt: opts?.markPerformedAt ?? updated.lastPerformedAt,
+        };
+      }
+      if (groupId && r.repeatGroupId === groupId) {
+        // Keep sibling day's own id, DAY name, and scheduledWeekday; sync exercises & classMeta
+        return {
+          ...r,
+          tag: updated.tag,
+          subtitle: updated.subtitle,
+          classMeta: updated.classMeta ? { ...updated.classMeta } : undefined,
+          exercises: updated.exercises.map((ex, i) => ({
+            ...ex,
+            id: `re-sync-${r.id}-${i}-${ex.exerciseId}`,
+            sets: ex.sets.map((s) => ({ ...s })),
+          })),
+        };
+      }
+      return r;
+    });
+    return cleanupOrphanRepeatGroups(next);
+  };
+
+  const launchActiveSession = (routine: WorkoutRoutine) => {
+    const exMap = new Map(allExercises.map((e) => [e.id, e]));
+
+    const built: ActiveWorkout = {
+      routineId: routine.id,
+      routineName: routine.name,
+      tag: routine.tag,
+      startedAt: new Date().toISOString(),
+      exercises: routine.exercises.map((re) => {
+        const def = exMap.get(re.exerciseId);
+        const history = getExerciseHistory(re.exerciseId, sessions);
+        const lastLogged = history[history.length - 1];
+
+        const bwPercent =
+          re.bwPercent !== undefined
+            ? re.bwPercent
+            : def?.isBodyweight
+            ? def.defaultBwPercent ?? 100
+            : undefined;
+
+        return {
+          id: `lex-${re.id}-${Date.now().toString(36)}`,
+          exerciseId: re.exerciseId,
+          exerciseName: def?.name ?? re.exerciseId,
+          muscle: def?.muscle ?? 'CHEST & TRICEPS',
+          figure: def?.figure,
+          trackingMode: def?.trackingMode,
+          bwPercent,
+          restSeconds: re.restSeconds,
+          sets: re.sets.map((bSet, idx) => {
+            const prevSet = lastLogged?.sets[idx];
+            return {
+              id: `set-${re.id}-${idx}-${Date.now().toString(36)}`,
+              weight: bSet.weight,
+              reps: bSet.reps,
+              completed: false,
+              prevWeight: prevSet?.weight ?? bSet.weight,
+              prevReps: prevSet?.reps ?? bSet.reps,
+            };
+          }),
+        };
+      }),
+    };
+
+    setActiveWorkout(built);
+    setTab('LIVE');
+  };
+
+  const handleConfirmSet = (exerciseIdx: number, setIdx: number) => {
+    if (!activeWorkout) return;
+    const targetEx = activeWorkout.exercises[exerciseIdx];
+    const targetSet = targetEx?.sets[setIdx];
+    if (!targetEx || !targetSet) return;
+
+    const nowCompleting = !targetSet.completed;
+
+    const updated: ActiveWorkout = {
+      ...activeWorkout,
+      exercises: activeWorkout.exercises.map((ex, i) =>
+        i !== exerciseIdx
+          ? ex
+          : {
+              ...ex,
+              sets: ex.sets.map((s, si) =>
+                si !== setIdx
+                  ? s
+                  : {
+                      ...s,
+                      completed: nowCompleting,
+                      completedAt: nowCompleting ? new Date().toISOString() : undefined,
+                    }
+              ),
+            }
+      ),
+    };
+
+    setActiveWorkout(updated);
+
+    if (nowCompleting) {
+      playSetLockSound(settings.soundEnabled, settings.hapticsEnabled);
+      if (settings.autoStartRestTimer && targetEx.restSeconds > 0) {
+        fireRestClock(targetEx.restSeconds, targetEx.exerciseName, setIdx + 1);
+      }
+    }
+  };
+
+  const handleFinishWorkout = () => {
+    if (!activeWorkout) return;
+
+    const completedAt = new Date().toISOString();
+    const durationSeconds = Math.max(
+      10,
+      Math.floor((Date.now() - new Date(activeWorkout.startedAt).getTime()) / 1000)
+    );
+
+    const effBw = settings.bodyWeight > 0 ? settings.bodyWeight : 185;
+    const totalVolume = activeWorkout.exercises.reduce(
+      (sum, ex) => sum + getEffectiveExerciseVolume(ex, effBw, true),
+      0
+    );
+    const cardioMinutes = activeWorkout.exercises.reduce(
+      (sum, ex) =>
+        ex.trackingMode === 'distance_time'
+          ? sum + ex.sets.filter((s) => s.completed).reduce((m, s) => m + s.reps, 0)
+          : sum,
+      0
+    );
+    const totalSets = activeWorkout.exercises.reduce(
+      (sum, ex) => sum + ex.sets.filter((s) => s.completed).length,
+      0
+    );
+    const totalReps = activeWorkout.exercises.reduce(
+      (sum, ex) => sum + ex.sets.filter((s) => s.completed).reduce((r, s) => r + s.reps, 0),
+      0
+    );
+    const estimatedCalories = estimateSessionCalories({
+      durationSeconds,
+      tag: activeWorkout.tag,
+      totalVolume,
+      totalSets,
+      bodyWeight: settings.bodyWeight,
+      unit: settings.unit,
+      gender: settings.gender,
+      cardioMinutes,
+      exercises: activeWorkout.exercises,
+    });
+
+    const prs = detectPRsForWorkout(activeWorkout.exercises, sessions);
+
+    const newSession: WorkoutSession = {
+      id: `session-${Date.now().toString(36)}`,
+      routineId: activeWorkout.routineId,
+      routineName: activeWorkout.routineName,
+      tag: activeWorkout.tag,
+      startedAt: activeWorkout.startedAt,
+      completedAt,
+      durationSeconds,
+      totalVolume,
+      totalReps,
+      totalSets,
+      estimatedCalories,
+      caloriesModel: 'net_v2',
+      exercises: activeWorkout.exercises,
+      prs,
+    };
+
+    const debrief = generateSessionDebrief(newSession, sessions, settings.unit);
+    const priorProfile = computeAthleteProfile(sessions, settings);
+    const nextSessions = [newSession, ...sessions];
+    const nextProfile = computeAthleteProfile(nextSessions, settings);
+    const xpEarned = calculateSessionXP(newSession, settings.unit);
+    const leveledUpTo = nextProfile.level > priorProfile.level ? nextProfile.level : null;
+    const priorUnlocked = new Set(priorProfile.badges.filter((b) => b.unlocked).map((b) => b.id));
+    const newBadges = nextProfile.badges.filter((b) => b.unlocked && !priorUnlocked.has(b.id));
+
+    // Sessions strictly record accurate workout history — never overwrite the user's Workout Plan!
+    const baselineUpdated = false;
+    const nextRoutines = routines.map((r) =>
+      r.id === activeWorkout.routineId ? { ...r, lastPerformedAt: completedAt } : r
+    );
+    setRoutines(nextRoutines);
+
+    if (prs.length > 0 || newBadges.length > 0 || leveledUpTo) {
+      playPRFanfare(settings.soundEnabled, settings.hapticsEnabled);
+    } else {
+      playGoHorn(settings.soundEnabled, settings.hapticsEnabled);
+    }
+
+    // Immediately persist to localStorage + protected History Vault so nothing can be lost
+    saveSessions(nextSessions);
+    saveRoutines(nextRoutines);
+    saveActiveWorkout(null);
+
+    // Immediately push completed workout to Cloudflare D1 cloud (zero debounce wait!)
+    if (cloudUser && !isHydratingCloudRef.current) {
+      skipNextCloudPushRef.current = true;
+      setCloudSyncStatus('syncing');
+      const nextSavedPlans = savedPlans.map((p) =>
+        p.id === activePlanId ? { ...p, routines: nextRoutines } : p
+      );
+      void pushCloudState({
+        settings: { ...settings, activePlanId, savedPlans: nextSavedPlans },
+        routines: nextRoutines,
+        customExercises,
+        sessions: nextSessions.filter((s) => !s.id.startsWith('demo-')),
+      })
+        .then(() => {
+          pendingCloudRetryRef.current = false;
+          setCloudSyncStatus('synced');
+        })
+        .catch(() => {
+          pendingCloudRetryRef.current = true;
+          setCloudSyncStatus('error');
+        });
+    }
+
+    setSessions(nextSessions);
+    setActiveWorkout(null);
+    void clearLockScreenRestNotification();
+    void releaseScreenWakeLock();
+    setRestTimer(INITIAL_REST_TIMER);
+    setCompletedSummary({
+      session: newSession,
+      debrief,
+      baselineUpdated,
+      xpEarned,
+      leveledUpTo,
+      newBadges,
+    });
+    setTab('LIVE');
+  };
+
+  const handleSaveRoutine = (routine: WorkoutRoutine, linkWithRoutineId?: string) => {
+    setRoutines((prev) => {
+      let working = prev;
+      let nextRoutine = routine;
+
+      if (linkWithRoutineId) {
+        const target = prev.find((r) => r.id === linkWithRoutineId);
+        if (target) {
+          const sharedGroupId =
+            target.repeatGroupId ?? `grp-${Date.now().toString(36)}`;
+          nextRoutine = { ...routine, repeatGroupId: sharedGroupId };
+          working = prev.map((r) =>
+            r.id === target.id ? { ...r, repeatGroupId: sharedGroupId } : r
+          );
+        }
+      }
+
+      const exists = working.some((r) => r.id === nextRoutine.id);
+      if (exists) {
+        return syncRoutineToGroup(working, nextRoutine);
+      }
+      return cleanupOrphanRepeatGroups([nextRoutine, ...working]);
+    });
+    setEditingRoutine(undefined);
+  };
+
+  const handleSyncMatchingDays = (
+    pairs: Array<{ sourceId: string; targetId: string }>
+  ) => {
+    if (pairs.length === 0) return;
+    const stamp = Date.now().toString(36);
+    setRoutines((prev) => {
+      const next = prev.map((r) => ({ ...r }));
+      pairs.forEach((pair, pIdx) => {
+        const srcIdx = next.findIndex((r) => r.id === pair.sourceId);
+        const tgtIdx = next.findIndex((r) => r.id === pair.targetId);
+        if (srcIdx === -1 || tgtIdx === -1) return;
+        const src = next[srcIdx];
+        const groupId = src.repeatGroupId ?? `grp-sync-${srcIdx + 1}-${pIdx}-${stamp}`;
+        next[srcIdx] = { ...src, repeatGroupId: groupId };
+        next[tgtIdx] = {
+          ...next[tgtIdx],
+          repeatGroupId: groupId,
+          subtitle: src.subtitle,
+          exercises: src.exercises.map((ex, i) => ({
+            ...ex,
+            id: `re-sync-${next[tgtIdx].id}-${i}-${ex.exerciseId}`,
+            sets: ex.sets.map((s) => ({ ...s })),
+          })),
+        };
+      });
+      return next;
+    });
+  };
+
+  const handleDuplicateRoutine = (routine: WorkoutRoutine) => {
+    const copy: WorkoutRoutine = {
+      ...routine,
+      id: `routine-${Date.now().toString(36)}`,
+      name: `${routine.name} (COPY)`,
+      createdAt: new Date().toISOString(),
+      exercises: routine.exercises.map((e, i) => ({
+        ...e,
+        id: `re-copy-${Date.now().toString(36)}-${i}`,
+        sets: e.sets.map((s) => ({ ...s })),
+      })),
+    };
+    setRoutines((prev) => [copy, ...prev]);
+  };
+
+  const handleLoadDemoHistory = () => {
+    const demo = buildDemoSessions();
+    setSessions((prev) => {
+      const existingIds = new Set(prev.map((s) => s.id));
+      const fresh = demo.filter((d) => !existingIds.has(d.id));
+      return [...prev, ...fresh].sort(
+        (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+      );
+    });
+  };
+
+  const handleExportBackup = () => {
+    const json = exportBackupJSON({
+      routines,
+      sessions,
+      customExercises,
+      settings,
+    });
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const idSlug = settings.userId ? `${settings.userId}-` : '';
+    a.href = url;
+    a.download = `plateclock-${idSlug}${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportBackup = (rawJson: string): boolean => {
+    try {
+      const parsed = JSON.parse(rawJson) as Partial<PlateclockBackup>;
+      if (!Array.isArray(parsed.routines) || !Array.isArray(parsed.sessions)) {
+        return false;
+      }
+      setRoutines(parsed.routines);
+      // Merge imported sessions with existing history so nothing is ever lost
+      setSessions((prev) => {
+        const byId = new Map<string, WorkoutSession>();
+        for (const s of prev) byId.set(s.id, s);
+        for (const s of parsed.sessions ?? []) byId.set(s.id, s);
+        return Array.from(byId.values()).sort(
+          (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+        );
+      });
+      if (Array.isArray(parsed.customExercises)) setCustomExercises(parsed.customExercises);
+      if (parsed.settings) setSettings((prev) => ({ ...prev, ...parsed.settings }));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleRestoreHistoryVault = () => {
+    const vault = loadHistoryVault();
+    if (vault.length === 0) return;
+    setSessions((prev) => {
+      const byId = new Map<string, WorkoutSession>();
+      for (const s of vault) byId.set(s.id, s);
+      for (const s of prev) byId.set(s.id, s);
+      return Array.from(byId.values()).sort(
+        (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+      );
+    });
+  };
+
+  const handleDeleteSession = (id: string) => {
+    removeSessionFromVault(id);
+    if (cloudUser) {
+      pendingDeletedSessionIdsRef.current.push(id);
+    }
+    setSessions((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  const handleManualSyncNow = () => {
+    if (!cloudUser) return;
+    setCloudSyncStatus('syncing');
+    void pushCloudState({
+      settings: { ...settings, activePlanId, savedPlans },
+      routines,
+      customExercises,
+      sessions,
+    })
+      .then(() => {
+        pendingCloudRetryRef.current = false;
+        setCloudSyncStatus('synced');
+      })
+      .catch(() => {
+        pendingCloudRetryRef.current = true;
+        setCloudSyncStatus('error');
+      });
+  };
+
+  const handleSignOutCloud = async () => {
+    try {
+      await logoutCloudAccount();
+    } catch {
+      // ignore
+    }
+    setCloudUser(null);
+    setCloudSyncStatus('idle');
+  };
+
+  const handleDeleteCloudAccount = async () => {
+    try {
+      await deleteCloudAccount();
+    } catch {
+      // ignore
+    }
+    setCloudUser(null);
+    setCloudSyncStatus('idle');
+  };
+
+  const handleSelectPlan = (targetPlanId: string) => {
+    const target = savedPlans.find((p) => p.id === targetPlanId);
+    if (!target) return;
+    const nowIso = new Date().toISOString();
+    const updatedPlans = savedPlans.map((p) =>
+      p.id === activePlanId ? { ...p, routines, updatedAt: nowIso } : p
+    );
+    setSettings((prev) => ({
+      ...prev,
+      activePlanId: target.id,
+      planName: target.name,
+      workoutLocation: target.location,
+      weeklyGoalDays: target.weeklyGoalDays || target.routines.length || 4,
+      savedPlans: updatedPlans,
+    }));
+    setRoutines(target.routines);
+  };
+
+  const handleDuplicateActivePlan = () => {
+    const nowIso = new Date().toISOString();
+    const stamp = Date.now().toString(36);
+    const currentPlan = savedPlans.find((p) => p.id === activePlanId) ?? savedPlans[0];
+    const groupRemap = new Map<string, string>();
+    const clonedRoutines: WorkoutRoutine[] = routines.map((r, idx) => {
+      let nextGroup = r.repeatGroupId;
+      if (nextGroup) {
+        if (!groupRemap.has(nextGroup)) {
+          groupRemap.set(nextGroup, `grp-copy-${stamp}-${groupRemap.size + 1}`);
+        }
+        nextGroup = groupRemap.get(nextGroup);
+      }
+      return {
+        ...r,
+        id: `rt-copy-${stamp}-${idx}`,
+        repeatGroupId: nextGroup,
+        createdAt: nowIso,
+        exercises: r.exercises.map((ex, eIdx) => ({
+          ...ex,
+          id: `rex-copy-${stamp}-${idx}-${eIdx}`,
+          sets: ex.sets.map((s) => ({ ...s })),
+        })),
+      };
+    });
+
+    const newPlanId = `plan-${stamp}`;
+    const baseName = (currentPlan?.name || settings.planName || 'MY PLAN').replace(/\s*\(COPY(?:\s+\d+)?\)$/i, '');
+    const copyNum = savedPlans.filter((p) => p.name.toUpperCase().startsWith(baseName.toUpperCase())).length;
+    const copyName = copyNum <= 1 ? `${baseName} (COPY)` : `${baseName} (COPY ${copyNum})`;
+
+    const newPlan: WorkoutPlanProfile = {
+      id: newPlanId,
+      name: copyName,
+      location: settings.workoutLocation,
+      weeklyGoalDays: clonedRoutines.length || settings.weeklyGoalDays,
+      routines: clonedRoutines,
+      updatedAt: nowIso,
+    };
+
+    const nextPlans = [
+      ...savedPlans.map((p) => (p.id === activePlanId ? { ...p, routines, updatedAt: nowIso } : p)),
+      newPlan,
+    ];
+    setSettings((prev) => ({
+      ...prev,
+      activePlanId: newPlanId,
+      planName: copyName,
+      savedPlans: nextPlans,
+    }));
+    setRoutines(clonedRoutines);
+  };
+
+  const handleCreateNewPlan = () => {
+    const nowIso = new Date().toISOString();
+    const snapshot = savedPlans.map((p) =>
+      p.id === activePlanId ? { ...p, routines, updatedAt: nowIso } : p
+    );
+    setSettings((prev) => ({
+      ...prev,
+      activePlanId,
+      savedPlans: snapshot,
+    }));
+    setSetupWizardNewPlanMode(true);
+    setSetupWizardOpen(true);
+  };
+
+  const handleRenameActivePlan = (newName: string) => {
+    const cleaned = newName.trim().slice(0, 40);
+    if (!cleaned) return;
+    const nowIso = new Date().toISOString();
+    const nextPlans = savedPlans.map((p) =>
+      p.id === activePlanId ? { ...p, name: cleaned, routines, updatedAt: nowIso } : p
+    );
+    setSettings((prev) => ({
+      ...prev,
+      planName: cleaned,
+      activePlanId,
+      savedPlans: nextPlans,
+    }));
+  };
+
+  const handleDeletePlan = (planId: string) => {
+    if (savedPlans.length <= 1) return;
+    const remaining = savedPlans.filter((p) => p.id !== planId);
+    if (remaining.length === 0) return;
+
+    if (planId === activePlanId) {
+      const nextActive = remaining[0];
+      setSettings((prev) => ({
+        ...prev,
+        activePlanId: nextActive.id,
+        planName: nextActive.name,
+        workoutLocation: nextActive.location,
+        weeklyGoalDays: nextActive.weeklyGoalDays || nextActive.routines.length || 4,
+        savedPlans: remaining,
+      }));
+      setRoutines(nextActive.routines);
+    } else {
+      setSettings((prev) => ({
+        ...prev,
+        savedPlans: remaining,
+      }));
+    }
+  };
+
+  const handleApplyStarterTemplate = (template: StarterPlanTemplate) => {
+    const nowIso = new Date().toISOString();
+    const built = template.buildRoutines();
+    const newId = `plan-${Date.now().toString(36)}`;
+    const newPlan: WorkoutPlanProfile = {
+      id: newId,
+      name: template.name,
+      location: template.location,
+      weeklyGoalDays: template.weeklyGoalDays,
+      routines: built,
+      updatedAt: nowIso,
+    };
+    const existingList = settings.setupCompleted ? savedPlans : [];
+    const nextPlans = [...existingList, newPlan];
+    setSettings((prev) => ({
+      ...prev,
+      setupCompleted: true,
+      setupVersion: 3,
+      planName: template.name,
+      activePlanId: newId,
+      savedPlans: nextPlans,
+      workoutLocation: template.location,
+      weeklyGoalDays: template.weeklyGoalDays,
+    }));
+    setRoutines(built);
+    setTab('WORKOUTS');
+  };
+
+  const handleChangeRoutineWeekday = (routineId: string, weekday: number | undefined) => {
+    setRoutines((prev) =>
+      prev.map((r) => (r.id === routineId ? { ...r, scheduledWeekday: weekday } : r))
+    );
+  };
+
+  const handleLogGroupClassSession = (
+    session: WorkoutSession,
+    completedScheduledId?: string
+  ) => {
+    setSessions((prev) =>
+      [session, ...prev].sort(
+        (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+      )
+    );
+    if (completedScheduledId && settings.calendarPlan) {
+      const nextPlan: Record<string, ScheduledCalendarItem[]> = {};
+      for (const [k, items] of Object.entries(settings.calendarPlan)) {
+        const filtered = items.filter((it) => it.id !== completedScheduledId);
+        if (filtered.length > 0) nextPlan[k] = filtered;
+      }
+      setSettings((prev) => ({ ...prev, calendarPlan: nextPlan }));
+    }
+  };
+
+  const handleResetXpKeepPlan = () => {
+    const clearedAt = new Date().toISOString();
+    clearSessionsAndVault();
+    const nextRoutines = routines.map((r) => ({ ...r, lastPerformedAt: undefined }));
+    const nextSavedPlans = savedPlans.map((p) => ({
+      ...p,
+      routines: p.routines.map((r) => ({ ...r, lastPerformedAt: undefined })),
+    }));
+    const nextSettings: AppSettings = {
+      ...settings,
+      activePlanId,
+      savedPlans: nextSavedPlans,
+      historyClearedAt: clearedAt,
+    };
+    saveRoutines(nextRoutines);
+    saveSettings(nextSettings);
+    setSessions([]);
+    setRoutines(nextRoutines);
+    setSettings(nextSettings);
+    setCompletedSummary(null);
+    if (cloudUser && !isHydratingCloudRef.current) {
+      skipNextCloudPushRef.current = true;
+      setCloudSyncStatus('syncing');
+      void pushCloudState({
+        settings: nextSettings,
+        routines: nextRoutines,
+        customExercises,
+        sessions: [],
+        clearAllSessions: true,
+      })
+        .then(() => {
+          pendingCloudRetryRef.current = false;
+          setCloudSyncStatus('synced');
+        })
+        .catch(() => {
+          pendingCloudRetryRef.current = true;
+          setCloudSyncStatus('error');
+        });
+    }
+  };
+
+  const handleResetPlanKeepHistory = () => {
+    clearPlanKeepHistory();
+    setRoutines(STARTER_ROUTINES);
+    setSettings({ ...DEFAULT_SETTINGS });
+    setActiveWorkout(null);
+    setRestTimer(INITIAL_REST_TIMER);
+    setCompletedSummary(null);
+    setSettingsOpen(false);
+    setTab('HOME');
+    setSetupWizardOpen(true);
+  };
+
+  const handleFactoryReset = () => {
+    clearAllPlateclockData();
+    setRoutines(STARTER_ROUTINES);
+    setSessions([]);
+    setCustomExercises([]);
+    setSettings({ ...DEFAULT_SETTINGS });
+    setActiveWorkout(null);
+    setRestTimer(INITIAL_REST_TIMER);
+    setCompletedSummary(null);
+    setSettingsOpen(false);
+    setTab('HOME');
+    setSetupWizardOpen(true);
+  };
+
+  const vaultRecoverableCount = useMemo(() => {
+    const currentIds = new Set(sessions.map((s) => s.id));
+    return loadHistoryVault().filter((s) => !currentIds.has(s.id)).length;
+  }, [sessions]);
+
+  return (
+    <div className="min-h-[100dvh] w-full bg-[#050507] studio-grid-bg flex justify-center">
+      {/* Fold-Adaptive Shell: edge-to-edge on Cover Screen (<768px), Studio Rail + Dual-Pane on Unfolded Fold / Tablet (md+) */}
+      <div className="relative flex min-h-[100dvh] w-full max-w-[1160px] flex-col md:flex-row bg-[#09090B] md:border-x md:border-white/8 shadow-[0_0_80px_rgba(0,0,0,0.9)]">
+        {/* Left Navigation Rail (Unfolded Galaxy Fold / Tablet / Desktop) */}
+        <aside className="hidden md:flex md:w-[88px] lg:w-[216px] shrink-0 flex-col justify-between border-r border-white/10 bg-[#0C0C10] px-3 py-5 sticky top-0 h-[100dvh]">
+          <div className="space-y-6">
+            {/* Brand Emblem */}
+            <div className="flex items-center justify-center lg:justify-start gap-2.5 px-1">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-accent-glow">
+                <Dumbbell className="w-5 h-5 stroke-[2.6]" />
+              </div>
+              <div className="hidden lg:block min-w-0">
+                <p className="font-display italic text-2xl font-black leading-none text-white">
+                  Plate<span className="text-accent">Clock</span>
+                </p>
+                <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#8E8E98]">
+                  STUDIO OS
+                </p>
+              </div>
+            </div>
+
+            {/* Top Athlete Identity Card: PFP + @username + Level + Cloud Sync right at the top! */}
+            <div className="rounded-2xl border border-white/10 bg-[#13131A] p-2.5 space-y-2">
+              <button
+                type="button"
+                onClick={() => setProfileModalOpen(true)}
+                title="View fighter card, XP & evolution avatar"
+                className="flex w-full items-center justify-center lg:justify-start gap-2.5 text-left group"
+              >
+                <AthleteAvatar
+                  avatarUrl={settings.avatarUrl}
+                  avatarPreset={settings.avatarPreset}
+                  avatarGender={resolveAvatarGender(settings.avatarGender, settings.gender)}
+                  displayName={settings.displayName}
+                  userId={settings.userId}
+                  level={athleteProfile.level}
+                  size="sm"
+                />
+                <div className="hidden lg:block min-w-0 flex-1">
+                  <p className="truncate text-xs font-black text-white group-hover:text-accent transition-colors">
+                    {settings.userId
+                      ? `@${settings.userId}`
+                      : settings.displayName?.trim() || 'Guest Athlete'}
+                  </p>
+                  <p className="truncate text-[9px] font-extrabold uppercase tracking-wider text-accent">
+                    {athleteProfile.rankTitle}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                aria-label={cloudUser ? `Cloud Synced (${cloudUser.email})` : 'Cloud Sign In'}
+                title={cloudUser ? `Synced as ${cloudUser.email}` : 'Sign in & sync across devices'}
+                onClick={() => (cloudUser ? setSettingsOpen(true) : openAuthModal('signin'))}
+                className={`flex w-full items-center justify-center lg:justify-between gap-1.5 rounded-xl border px-2 py-1.5 text-[10px] font-black uppercase tracking-wider transition-colors ${
+                  cloudUser
+                    ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300'
+                    : 'border-accent/35 bg-accent/10 text-accent hover:bg-accent hover:text-accent-ink'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  {cloudUser ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <Cloud className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span className="hidden lg:inline truncate">
+                    {cloudUser
+                      ? cloudSyncStatus === 'syncing'
+                        ? 'Syncing…'
+                        : 'Synced ✓'
+                      : 'Sign In / Sync'}
+                  </span>
+                </span>
+                <span
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCoachSubTab('BADGES');
+                    setTab('COACH');
+                  }}
+                  className="hidden lg:inline shrink-0 font-mono-num text-[9px] opacity-80 hover:opacity-100"
+                  title="View XP & Badges"
+                >
+                  {athleteProfile.unlockedCount}/{athleteProfile.badges.length}
+                </span>
+              </button>
+            </div>
+
+            {/* Rail Nav Items: HOME -> SESSION -> PLAN -> HISTORY -> CALENDAR -> CLOCK -> ANALYTICS (PRO) -> AI COACH (PRO) -> SPONSORS */}
+            <nav className="space-y-1.5">
+              {(
+                [
+                  { id: 'HOME', label: 'HOME', icon: Home },
+                  { id: 'LIVE', label: 'SESSION', icon: Activity, badge: Boolean(activeWorkout) },
+                  { id: 'WORKOUTS', label: 'PLAN', icon: Dumbbell },
+                  { id: 'HISTORY', label: 'HISTORY', icon: History },
+                  { id: 'CALENDAR', label: 'CALENDAR', icon: Calendar },
+                  { id: 'CLOCK', label: 'CLOCK', icon: Timer },
+                  { id: 'ANALYTICS', label: 'ANALYTICS', icon: BarChart3, pro: true },
+                  { id: 'COACH', label: 'AI COACH', icon: TrendingUp, pro: true },
+                  { id: 'SPONSORS', label: 'SPONSORS', icon: Megaphone },
+                ] as Array<{
+                  id: MainTab;
+                  label: string;
+                  icon: typeof Dumbbell;
+                  badge?: boolean;
+                  pro?: boolean;
+                }>
+              ).map(({ id, label, icon: Icon, badge, pro }) => {
+                const isActive = tab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    onClick={() => setTab(id)}
+                    className={`relative flex w-full items-center justify-center lg:justify-between gap-3 rounded-2xl px-3 py-3 transition-all ${
+                      isActive
+                        ? 'bg-accent text-accent-ink shadow-accent-soft'
+                        : 'text-[#8E8E98] hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="relative">
+                        <Icon className="w-5 h-5 stroke-[2.3]" />
+                        {badge && !isActive && (
+                          <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-[#0C0C10] animate-pulse" />
+                        )}
+                      </div>
+                      <span className="hidden lg:inline font-display text-lg font-black uppercase tracking-wider">
+                        {label}
+                      </span>
+                    </div>
+                    {pro && (
+                      <span
+                        className={`hidden lg:inline rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest ${
+                          isActive
+                            ? 'bg-black/20 text-accent-ink'
+                            : 'bg-accent/15 text-accent'
+                        }`}
+                      >
+                        PRO
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="space-y-2">
+            {restTimer.active && tab !== 'LIVE' && (
+              <button
+                type="button"
+                onClick={() => setTab('LIVE')}
+                className="flex w-full flex-col items-center lg:items-start rounded-2xl border border-accent/50 bg-accent/10 px-3 py-2.5 text-left"
+              >
+                <span className="text-[9px] font-black uppercase tracking-widest text-accent">
+                  REST LIVE
+                </span>
+                <span className="font-display italic text-2xl font-black leading-none text-white">
+                  {Math.floor(restTimer.remainingSeconds / 60)}:
+                  {String(restTimer.remainingSeconds % 60).padStart(2, '0')}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Plate Calculator"
+              title="Barbell & Plate Calculator"
+              onClick={() => setPlateCalcModal({ open: true })}
+              className="flex w-full items-center justify-center lg:justify-start gap-3 rounded-2xl border border-white/10 bg-[#141419] px-3 py-3 text-xs font-extrabold uppercase tracking-wider text-white/80 hover:border-accent/45 hover:text-accent"
+            >
+              <Calculator className="w-4 h-4 text-accent" />
+              <span className="hidden lg:inline">Plate Calc</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => setSettingsOpen(true)}
+              className="flex w-full items-center justify-center lg:justify-start gap-3 rounded-2xl border border-white/10 bg-[#141419] px-3 py-3 text-xs font-extrabold uppercase tracking-wider text-white/80 hover:border-accent/45 hover:text-white"
+            >
+              <Settings className="w-4 h-4" />
+              <span className="hidden lg:inline">Settings</span>
+            </button>
+          </div>
+        </aside>
+
+        <main className="flex-1 min-w-0">
+          {/* Compact Top Athlete Header on Phone Cover Screens (PFP + @username + Synced) */}
+          <div className="sticky top-0 z-30 flex md:hidden items-center justify-between gap-2 border-b border-white/8 bg-[#0B0B0F]/95 px-4 py-2.5 backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => setProfileModalOpen(true)}
+              className="flex items-center gap-2.5 min-w-0 text-left"
+            >
+              <AthleteAvatar
+                avatarUrl={settings.avatarUrl}
+                avatarPreset={settings.avatarPreset}
+                avatarGender={resolveAvatarGender(settings.avatarGender, settings.gender)}
+                displayName={settings.displayName}
+                userId={settings.userId}
+                level={athleteProfile.level}
+                size="sm"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-black text-white leading-tight">
+                  {settings.userId
+                    ? `@${settings.userId}`
+                    : settings.displayName?.trim() || 'Guest Athlete'}
+                </p>
+                <p className="truncate text-[9px] font-extrabold uppercase tracking-wider text-accent">
+                  PlateClock • {athleteProfile.rankTitle}
+                </p>
+              </div>
+            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTab('CLOCK')}
+                className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-colors ${
+                  tab === 'CLOCK'
+                    ? 'border-accent bg-accent text-accent-ink'
+                    : 'border-white/10 bg-[#141419] text-accent'
+                }`}
+                aria-label="Interval Clock"
+                title="Studio Interval Clock"
+              >
+                <Timer className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => (cloudUser ? setSettingsOpen(true) : openAuthModal('signin'))}
+                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider ${
+                  cloudUser
+                    ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300'
+                    : 'border-accent/45 bg-accent/12 text-accent'
+                }`}
+              >
+                {cloudUser ? (
+                  <>
+                    <CheckCircle2 className="w-3 h-3" />
+                    Synced
+                  </>
+                ) : (
+                  <>
+                    <Cloud className="w-3 h-3" />
+                    Sign In
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[#141419] text-white/80"
+                aria-label="Settings"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {tab === 'HOME' && (
+            <HomeView
+              settings={settings}
+              routines={routines}
+              sessions={sessions}
+              profile={athleteProfile}
+              cloudUser={cloudUser}
+              cloudSyncStatus={cloudSyncStatus}
+              canInstallNative={Boolean(installPromptEvent)}
+              isInstalledApp={isInstalledApp}
+              onInstallApp={handleInstallApp}
+              onOpenAuth={(mode) => openAuthModal(mode)}
+              onOpenDisclosure={() => setDisclosureOpen(true)}
+              onOpenProfile={() => setProfileModalOpen(true)}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSetupWizard={() => {
+                setSetupWizardNewPlanMode(false);
+                setSetupWizardOpen(true);
+              }}
+              onApplyStarterTemplate={handleApplyStarterTemplate}
+              onStartRoutine={requestStartRoutine}
+              onOpenQuickLogClass={() => setQuickClassModal({ open: true })}
+              onOpenCalendar={() => setTab('CALENDAR')}
+              onOpenHistory={() => setTab('HISTORY')}
+              onOpenClock={() => setTab('CLOCK')}
+              onOpenCoachAssess={() => {
+                setCoachSubTab('COACH');
+                setPendingCoachAssess(true);
+                setTab('COACH');
+              }}
+              onOpenBadges={() => {
+                setCoachSubTab('BADGES');
+                setTab('COACH');
+              }}
+            />
+          )}
+
+          {tab === 'WORKOUTS' && (
+            <WorkoutsHomeView
+              routines={routines}
+              sessions={sessions}
+              savedPlans={savedPlans}
+              activePlanId={activePlanId}
+              exercisesCatalog={allExercises}
+              settings={settings}
+              profile={athleteProfile}
+              onSelectPlan={handleSelectPlan}
+              onCreateNewPlan={handleCreateNewPlan}
+              onDuplicateActivePlan={handleDuplicateActivePlan}
+              onRenameActivePlan={handleRenameActivePlan}
+              onDeletePlan={handleDeletePlan}
+              onCreateRoutine={() => setEditingRoutine(null)}
+              onEditRoutine={(r) => setEditingRoutine(r)}
+              onChangeRoutineWeekday={handleChangeRoutineWeekday}
+              onDuplicateRoutine={handleDuplicateRoutine}
+              onDeleteRoutine={(id) =>
+                setRoutines((prev) => cleanupOrphanRepeatGroups(prev.filter((r) => r.id !== id)))
+              }
+              onExportBackup={handleExportBackup}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSetupWizard={() => setSetupWizardOpen(true)}
+              onAssessWorkout={() => {
+                setCoachSubTab('COACH');
+                setPendingCoachAssess(true);
+                setTab('COACH');
+              }}
+              onOpenPlateCalc={() => setPlateCalcModal({ open: true })}
+              onSyncMatchingDays={handleSyncMatchingDays}
+            />
+          )}
+
+          {tab === 'LIVE' &&
+            (activeWorkout ? (
+              <ActiveWorkoutView
+                active={activeWorkout}
+                sessions={sessions}
+                exercisesCatalog={allExercises}
+                settings={settings}
+                restTimer={restTimer}
+                onUpdateActive={setActiveWorkout}
+                onConfirmSet={handleConfirmSet}
+                onTriggerManualRest={fireRestClock}
+                onAdjustRest={handleAdjustRest}
+                onTogglePauseRest={handleTogglePauseRest}
+                onSkipRest={handleSkipRest}
+                lockScreenPerm={lockScreenPerm}
+                onEnableLockScreen={handleEnableLockScreen}
+                onToggleAutoTimer={() => {
+                  const next = !settings.autoStartRestTimer;
+                  setSettings((prev) => ({ ...prev, autoStartRestTimer: next }));
+                  if (!next) handleSkipRest();
+                }}
+                onOpenPlateCalc={(initialWeight, onApply) =>
+                  setPlateCalcModal({ open: true, initialWeight, onApply })
+                }
+                onCreateCustomExercise={(ex) =>
+                  setCustomExercises((prev) => [...prev, ex])
+                }
+                onFinishWorkout={handleFinishWorkout}
+                onDiscardWorkout={() => {
+                  setActiveWorkout(null);
+                  handleSkipRest();
+                  void releaseScreenWakeLock();
+                  setTab('LIVE');
+                }}
+              />
+            ) : (
+              <SessionHubView
+                routines={routines}
+                sessions={sessions}
+                exercisesCatalog={allExercises}
+                settings={settings}
+                onStartRoutine={requestStartRoutine}
+                onOpenQuickLogClass={() => setQuickClassModal({ open: true })}
+                onDeleteSession={handleDeleteSession}
+                onOpenPlanTab={() => setTab('WORKOUTS')}
+              />
+            ))}
+
+          {tab === 'HISTORY' && (
+            <HistoryView
+              sessions={sessions}
+              settings={settings}
+              onDeleteSession={handleDeleteSession}
+              onStartSessionTab={() => setTab('LIVE')}
+              onOpenCalendarTab={() => setTab('CALENDAR')}
+            />
+          )}
+
+          {tab === 'ANALYTICS' && (
+            <AnalyticsView
+              sessions={sessions}
+              routines={routines}
+              settings={settings}
+              onStartSessionTab={() => setTab('LIVE')}
+            />
+          )}
+
+          {tab === 'CALENDAR' && (
+            <CalendarView
+              routines={routines}
+              sessions={sessions}
+              settings={settings}
+              onStartRoutine={requestStartRoutine}
+              onLogGroupClassSession={handleLogGroupClassSession}
+              onDeleteSession={handleDeleteSession}
+              onUpdateCalendarPlan={(nextPlan) =>
+                setSettings((prev) => ({ ...prev, calendarPlan: nextPlan }))
+              }
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+
+          {tab === 'CLOCK' && (
+            <StudioClockView
+              soundEnabled={settings.soundEnabled}
+              hapticsEnabled={settings.hapticsEnabled}
+              onToggleSound={() =>
+                setSettings((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
+              }
+              onLaunchRestClock={(sec, label) => fireRestClock(sec, label, 1)}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+
+          {tab === 'COACH' && (
+            <ProgressCoachView
+              sessions={sessions}
+              routines={routines}
+              exercisesCatalog={allExercises}
+              settings={settings}
+              profile={athleteProfile}
+              initialSubTab={coachSubTab}
+              autoAssess={pendingCoachAssess}
+              onAssessStarted={() => setPendingCoachAssess(false)}
+              onUpdateSettings={setSettings}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+
+          {tab === 'SPONSORS' && <SponsorsView />}
+        </main>
+
+        {/* Sticky Bottom Area: Cover Screen Navigation + Docked Rest Timer */}
+        <div
+          className={`fixed bottom-0 left-0 right-0 z-40 md:left-auto md:right-6 md:bottom-5 md:w-[380px] ${
+            tab === 'LIVE' ? 'md:hidden' : ''
+          }`}
+        >
+          <RestTimerDock
+            timer={restTimer}
+            onAdjust={handleAdjustRest}
+            onTogglePause={handleTogglePauseRest}
+            onSkip={handleSkipRest}
+          />
+
+          <nav className="grid grid-cols-7 border-t border-white/10 bg-[#0D0D11]/95 px-0.5 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] backdrop-blur-lg md:hidden">
+            {(
+              [
+                { id: 'HOME', label: 'HOME', icon: Home },
+                { id: 'LIVE', label: 'SESSION', icon: Activity, badge: Boolean(activeWorkout) },
+                { id: 'WORKOUTS', label: 'PLAN', icon: Dumbbell },
+                { id: 'HISTORY', label: 'HISTORY', icon: History },
+                { id: 'CALENDAR', label: 'CAL', icon: Calendar },
+                { id: 'ANALYTICS', label: 'STATS', icon: BarChart3, pro: true },
+                { id: 'COACH', label: 'COACH', icon: TrendingUp, pro: true },
+              ] as Array<{
+                id: MainTab;
+                label: string;
+                icon: typeof Dumbbell;
+                badge?: boolean;
+                pro?: boolean;
+              }>
+            ).map(({ id, label, icon: Icon, badge, pro }) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTab(id)}
+                  className={`relative flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 transition-colors ${
+                    active ? 'text-accent' : 'text-[#8E8E98] hover:text-white'
+                  }`}
+                >
+                  <div className="relative">
+                    <Icon className={`w-4 h-4 ${active ? 'stroke-[2.5]' : 'stroke-[2]'}`} />
+                    {badge && (
+                      <span className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-[#0D0D11] animate-pulse" />
+                    )}
+                    {pro && !badge && (
+                      <span className="absolute -right-2.5 -top-1.5 rounded bg-accent/20 px-1 text-[6px] font-black uppercase text-accent">
+                        PRO
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[7.5px] font-black uppercase tracking-tight leading-none">
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Modals */}
+        {editingRoutine !== undefined && (
+          <RoutineEditorModal
+            initialRoutine={editingRoutine}
+            allRoutines={routines}
+            linkedDayNames={getLinkedDayNames(editingRoutine)}
+            exercises={allExercises}
+            unit={settings.unit}
+            bodyWeight={settings.bodyWeight}
+            defaultRestSeconds={settings.defaultRestSeconds}
+            onOpenPlateCalc={(initialWeight, onApply, initialBarId) =>
+              setPlateCalcModal({ open: true, initialWeight, onApply, initialBarId })
+            }
+            onCreateCustomExercise={(ex) => setCustomExercises((prev) => [...prev, ex])}
+            onSave={handleSaveRoutine}
+            onClose={() => setEditingRoutine(undefined)}
+          />
+        )}
+
+        {plateCalcModal.open && (
+          <PlateCalculatorModal
+            unit={settings.unit}
+            initialWeight={plateCalcModal.initialWeight}
+            initialBarId={plateCalcModal.initialBarId}
+            onApplyWeight={plateCalcModal.onApply}
+            onClose={() => setPlateCalcModal({ open: false })}
+          />
+        )}
+
+        {settingsOpen && (
+          <SettingsModal
+            settings={settings}
+            sessionsCount={sessions.length}
+            vaultRecoverableCount={vaultRecoverableCount}
+            cloudUser={cloudUser}
+            cloudSyncStatus={cloudSyncStatus}
+            canInstallNative={Boolean(installPromptEvent)}
+            isInstalledApp={isInstalledApp}
+            onInstallApp={handleInstallApp}
+            onOpenAuth={(mode) => openAuthModal(mode)}
+            onSyncNow={handleManualSyncNow}
+            onSignOut={handleSignOutCloud}
+            onDeleteCloudAccount={handleDeleteCloudAccount}
+            onOpenDisclosure={() => setDisclosureOpen(true)}
+            onUpdate={setSettings}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            onLoadDemoHistory={handleLoadDemoHistory}
+            onRestoreHistoryVault={handleRestoreHistoryVault}
+            onResetXpKeepPlan={handleResetXpKeepPlan}
+            onResetPlanKeepHistory={handleResetPlanKeepHistory}
+            onFactoryReset={handleFactoryReset}
+            onLaunchSetupWizard={() => setSetupWizardOpen(true)}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
+
+        {profileModalOpen && (
+          <AthleteProfileModal
+            settings={settings}
+            profile={athleteProfile}
+            sessions={sessions}
+            cloudUser={cloudUser}
+            onUpdateSettings={setSettings}
+            onOpenBadges={() => {
+              setCoachSubTab('BADGES');
+              setTab('COACH');
+            }}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenAuth={() => openAuthModal('signin')}
+            onClose={() => setProfileModalOpen(false)}
+          />
+        )}
+
+        {authModalOpen && (
+          <AuthModal
+            initialMode={authModalMode}
+            initialEmail={settings.email}
+            initialUsername={settings.userId}
+            cloudConfigured={cloudConfigured}
+            onAuthenticated={hydrateFromCloud}
+            onOpenDisclosure={() => setDisclosureOpen(true)}
+            onClose={() => setAuthModalOpen(false)}
+          />
+        )}
+
+        {quickClassModal.open && (
+          <GroupClassLogModal
+            settings={settings}
+            initialDateKey={toLocalDateKey(new Date())}
+            initialClassTypeId={quickClassModal.classTypeId}
+            initialDurationMinutes={quickClassModal.durationMinutes}
+            initialCustomLabel={quickClassModal.customLabel}
+            onLogSession={handleLogGroupClassSession}
+            onClose={() => setQuickClassModal({ open: false })}
+          />
+        )}
+
+        {disclosureOpen && (
+          <PrivacyDisclosureModal onClose={() => setDisclosureOpen(false)} />
+        )}
+
+        {setupWizardOpen && (
+          <SetupWizardModal
+            exercises={allExercises}
+            existingRoutines={routines}
+            isNewPlanMode={setupWizardNewPlanMode}
+            initialPlanName={
+              setupWizardNewPlanMode
+                ? `PLAN ${savedPlans.length + 1}`
+                : settings.planName ?? 'MY WORKOUT PLAN'
+            }
+            initialEmail={settings.email ?? ''}
+            initialDisplayName={settings.displayName ?? ''}
+            initialUserId={settings.userId ?? ''}
+            initialLocation={setupWizardNewPlanMode ? 'gym' : settings.workoutLocation}
+            initialWeeklyDays={setupWizardNewPlanMode ? 4 : settings.weeklyGoalDays}
+            initialBodyWeight={settings.bodyWeight}
+            initialHeightFeet={settings.heightFeet ?? 5}
+            initialHeightInches={settings.heightInches ?? 10}
+            initialHeightCm={settings.heightCm ?? 178}
+            initialGender={settings.gender ?? ''}
+            initialAccentTheme={settings.accentTheme ?? 'gold'}
+            unit={settings.unit}
+            canDismiss={true}
+            onPreviewAccent={(accentTheme) =>
+              setSettings((prev) => ({ ...prev, accentTheme }))
+            }
+            onChangeUnit={(unit) =>
+              setSettings((prev) => ({ ...prev, unit }))
+            }
+            onOpenPlateCalc={(initialWeight, onApply, initialBarId) =>
+              setPlateCalcModal({ open: true, initialWeight, onApply, initialBarId })
+            }
+            onOpenCloudSignIn={!cloudUser ? () => openAuthModal('signin') : undefined}
+            onComplete={({
+              planName,
+              email,
+              displayName,
+              userId,
+              location,
+              weeklyGoalDays,
+              bodyWeight,
+              heightFeet,
+              heightInches,
+              heightCm,
+              gender,
+              accentTheme,
+              unit,
+              routines: newRoutines,
+            }) => {
+              const nowIso = new Date().toISOString();
+              let nextActivePlanId = activePlanId;
+              let nextSavedPlans: WorkoutPlanProfile[];
+
+              if (setupWizardNewPlanMode) {
+                nextActivePlanId = `plan-${Date.now().toString(36)}`;
+                const newPlan: WorkoutPlanProfile = {
+                  id: nextActivePlanId,
+                  name: planName || `PLAN ${savedPlans.length + 1}`,
+                  location,
+                  weeklyGoalDays,
+                  routines: newRoutines,
+                  updatedAt: nowIso,
+                };
+                nextSavedPlans = [...savedPlans, newPlan];
+              } else {
+                nextSavedPlans = savedPlans.map((p) =>
+                  p.id === activePlanId
+                    ? {
+                        ...p,
+                        name: planName || p.name,
+                        location,
+                        weeklyGoalDays,
+                        routines: newRoutines,
+                        updatedAt: nowIso,
+                      }
+                    : p
+                );
+              }
+
+              setSettings((prev) => ({
+                ...prev,
+                setupCompleted: true,
+                setupVersion: 3,
+                planName,
+                activePlanId: nextActivePlanId,
+                savedPlans: nextSavedPlans,
+                email,
+                displayName,
+                userId,
+                workoutLocation: location,
+                weeklyGoalDays,
+                bodyWeight,
+                heightFeet,
+                heightInches,
+                heightCm,
+                gender,
+                accentTheme,
+                unit,
+              }));
+              setRoutines(newRoutines);
+              setActiveWorkout(null);
+              setSetupWizardNewPlanMode(false);
+              setSetupWizardOpen(false);
+              setTab('WORKOUTS');
+            }}
+            onClose={() => {
+              setSettings((prev) => ({ ...prev, setupCompleted: true, setupVersion: 3 }));
+              setSetupWizardNewPlanMode(false);
+              setSetupWizardOpen(false);
+            }}
+          />
+        )}
+
+        {completedSummary && (
+          <PostWorkoutModal
+            session={completedSummary.session}
+            debrief={completedSummary.debrief}
+            unit={settings.unit}
+            baselineUpdated={completedSummary.baselineUpdated}
+            xpEarned={completedSummary.xpEarned}
+            leveledUpTo={completedSummary.leveledUpTo}
+            newBadges={completedSummary.newBadges}
+            isCloudSignedIn={Boolean(cloudUser)}
+            cloudSyncStatus={cloudSyncStatus}
+            onRetryCloudSync={handleManualSyncNow}
+            onViewCalendar={() => {
+              setCompletedSummary(null);
+              setTab('CALENDAR');
+            }}
+            onClose={() => setCompletedSummary(null)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default App;

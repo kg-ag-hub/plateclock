@@ -1,0 +1,14 @@
+# Dependencies & build output
+node_modules/
+dist/
+.wrangler/
+
+# Local secrets & environment overrides
+.dev.vars
+.env
+.env.*
+
+# OS / Editor / Logs
+*.log
+.DS_Store
+Thumbs.db
