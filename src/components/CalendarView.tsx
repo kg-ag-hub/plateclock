@@ -110,6 +110,7 @@ export function CalendarView({
   const [classModal, setClassModal] = useState<{
     open: boolean;
     dateKey: string;
+    routineId?: string;
     classTypeId?: string;
     durationMinutes?: number;
     customLabel?: string;
@@ -713,6 +714,7 @@ export function CalendarView({
                             setClassModal({
                               open: true,
                               dateKey: selectedDateKey,
+                              routineId: rt.id,
                               classTypeId: rt.classMeta?.classTypeId,
                               durationMinutes: rt.classMeta?.durationMinutes,
                             })
@@ -720,7 +722,7 @@ export function CalendarView({
                           className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-accent py-2 text-[11px] font-black uppercase tracking-wider text-accent-ink active:scale-95"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          Check In &amp; Rate Effort (1–10)
+                          Check In &amp; Log Class
                         </button>
                       ) : (
                         <button
@@ -943,6 +945,7 @@ export function CalendarView({
         <GroupClassLogModal
           settings={settings}
           initialDateKey={classModal.dateKey}
+          initialRoutineId={classModal.routineId}
           initialClassTypeId={classModal.classTypeId}
           initialDurationMinutes={classModal.durationMinutes}
           initialCustomLabel={classModal.customLabel}

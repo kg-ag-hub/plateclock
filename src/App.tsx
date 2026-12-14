@@ -130,6 +130,7 @@ export function App() {
   };
   const [quickClassModal, setQuickClassModal] = useState<{
     open: boolean;
+    routineId?: string;
     classTypeId?: string;
     durationMinutes?: number;
     customLabel?: string;
@@ -640,6 +641,7 @@ export function App() {
     if (routine.tag === 'GROUP CLASS' && routine.classMeta) {
       setQuickClassModal({
         open: true,
+        routineId: routine.id,
         classTypeId: routine.classMeta.classTypeId,
         durationMinutes: routine.classMeta.durationMinutes,
         customLabel: routine.classMeta.customLabel,
@@ -1285,6 +1287,14 @@ export function App() {
       setSettings(nextSettings);
     }
 
+    // Stamp lastPerformedAt on the matched routine day (if any)
+    const nextRoutines = routines.map((r) =>
+      r.id === session.routineId ? { ...r, lastPerformedAt: session.completedAt } : r
+    );
+    if (nextRoutines.some((r, idx) => r !== routines[idx])) {
+      setRoutines(nextRoutines);
+    }
+
     // Persist immediately to local storage, backup vault, and cloud D1
     saveSessions(updatedSessions);
     setSessions(updatedSessions);
@@ -1294,7 +1304,7 @@ export function App() {
       setCloudSyncStatus('syncing');
       void pushCloudState({
         settings: { ...nextSettings, activePlanId, savedPlans },
-        routines,
+        routines: nextRoutines,
         customExercises,
         sessions: updatedSessions,
       })
@@ -2040,6 +2050,7 @@ export function App() {
           <GroupClassLogModal
             settings={settings}
             initialDateKey={toLocalDateKey(new Date())}
+            initialRoutineId={quickClassModal.routineId}
             initialClassTypeId={quickClassModal.classTypeId}
             initialDurationMinutes={quickClassModal.durationMinutes}
             initialCustomLabel={quickClassModal.customLabel}

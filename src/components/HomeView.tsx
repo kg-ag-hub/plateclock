@@ -114,27 +114,71 @@ export function HomeView({
   const weekSessions = realSessions.filter(
     (s) => new Date(s.completedAt).getTime() >= weekStartMs
   );
-  const todayCompletedSessions = realSessions.filter((s) =>
-    isSameLocalDay(s.completedAt, nowDate)
-  );
   const goalDays = Math.max(1, settings.weeklyGoalDays || routines.length || 4);
   const weekCalories = weekSessions.reduce(
     (sum, s) => sum + getSessionActiveCalories(s, settings),
     0
   );
 
+  // Match this week's logged sessions 1-to-1 against Plan days:
+  // 1) Exact routineId matches claim their day first (most recent session wins if done twice).
+  // 2) Remaining Group Class sessions (e.g. logged via quick "Log Class" or earlier check-ins)
+  //    claim the first still-unmatched GROUP CLASS day of the same class type (1 class = 1 green day).
+  const matchedSessionByRoutineId = new Map<string, WorkoutSession>();
+  const usedWeekSessionIds = new Set<string>();
+  const routineIdSet = new Set(routines.map((rt) => rt.id));
+
+  for (const s of weekSessions) {
+    if (routineIdSet.has(s.routineId) && !matchedSessionByRoutineId.has(s.routineId)) {
+      matchedSessionByRoutineId.set(s.routineId, s);
+      usedWeekSessionIds.add(s.id);
+    }
+  }
+
+  const remainingClassSessionsOldestFirst = [...weekSessions]
+    .filter((s) => !usedWeekSessionIds.has(s.id) && Boolean(s.groupClass?.classTypeId))
+    .sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
+
+  for (const s of remainingClassSessionsOldestFirst) {
+    const typeId = s.groupClass?.classTypeId;
+    if (!typeId) continue;
+    const target = routines.find(
+      (rt) =>
+        !matchedSessionByRoutineId.has(rt.id) &&
+        rt.tag === 'GROUP CLASS' &&
+        rt.classMeta?.classTypeId === typeId
+    );
+    if (target) {
+      matchedSessionByRoutineId.set(target.id, s);
+      usedWeekSessionIds.add(s.id);
+    }
+  }
+
   // Determine Up Next routine:
   // - Prefer the first routine not yet completed this week (starting from today's scheduled routine if uncompleted)
   const todayDow = nowDate.getDay();
   const scheduledTodayRoutine = routines.find((rt) => rt.scheduledWeekday === todayDow);
-  const completedIdsThisWeek = new Set(weekSessions.map((s) => s.routineId));
+  const completedIdsThisWeek = new Set(matchedSessionByRoutineId.keys());
   const lastSession = realSessions[0];
   const lastIdx = lastSession
-    ? routines.findIndex((rt) => rt.id === lastSession.routineId)
+    ? (() => {
+        const directIdx = routines.findIndex((rt) => rt.id === lastSession.routineId);
+        if (directIdx !== -1) return directIdx;
+        // Fallback: if lastSession was matched to a Group Class day this week, use that index
+        for (let i = 0; i < routines.length; i++) {
+          if (matchedSessionByRoutineId.get(routines[i].id)?.id === lastSession.id) {
+            return i;
+          }
+        }
+        return -1;
+      })()
     : -1;
   const completedScheduledToday = Boolean(
     scheduledTodayRoutine &&
-      todayCompletedSessions.some((s) => s.routineId === scheduledTodayRoutine.id)
+      (() => {
+        const matched = matchedSessionByRoutineId.get(scheduledTodayRoutine.id);
+        return Boolean(matched && isSameLocalDay(matched.completedAt, nowDate));
+      })()
   );
   const nextAfterLast =
     routines.length > 0 ? routines[(lastIdx + 1) % routines.length] : undefined;
@@ -487,7 +531,7 @@ export function HomeView({
 
               <div className="space-y-2">
                 {routines.map((rt, idx) => {
-                  const weekSession = weekSessions.find((s) => s.routineId === rt.id);
+                  const weekSession = matchedSessionByRoutineId.get(rt.id);
                   const doneToday = Boolean(
                     weekSession && isSameLocalDay(weekSession.completedAt, nowDate)
                   );
@@ -561,18 +605,37 @@ export function HomeView({
                           </p>
 
                           {doneThisWeek && weekSession ? (
-                            <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num text-[11px] font-bold text-emerald-300/90">
-                              <span className="inline-flex items-center gap-1 text-white/90">
-                                <Clock className="w-3 h-3 text-emerald-400" />
-                                {formatClock(weekSession.durationSeconds)}
-                              </span>
-                              {weekSession.totalVolume > 0 && (
-                                <span className="text-accent">
-                                  {weekSession.totalVolume.toLocaleString()} {settings.unit}
+                            weekSession.groupClass ? (
+                              <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num text-[11px] font-bold text-emerald-300/90">
+                                <span className="inline-flex items-center gap-1 text-white/90">
+                                  <Clock className="w-3 h-3 text-emerald-400" />
+                                  {weekSession.groupClass.durationMinutes}m
                                 </span>
-                              )}
-                              <span>{weekSession.totalSets} sets</span>
-                            </p>
+                                <span className="inline-flex items-center gap-1 text-accent">
+                                  <Flame className="w-3 h-3" />
+                                  {weekSession.groupClass.customCalories ? '' : '~'}
+                                  {getSessionActiveCalories(weekSession, settings)} kcal
+                                </span>
+                                {weekSession.groupClass.effortRating && (
+                                  <span className="uppercase">
+                                    {weekSession.groupClass.effortRating}
+                                  </span>
+                                )}
+                              </p>
+                            ) : (
+                              <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num text-[11px] font-bold text-emerald-300/90">
+                                <span className="inline-flex items-center gap-1 text-white/90">
+                                  <Clock className="w-3 h-3 text-emerald-400" />
+                                  {formatClock(weekSession.durationSeconds)}
+                                </span>
+                                {weekSession.totalVolume > 0 && (
+                                  <span className="text-accent">
+                                    {weekSession.totalVolume.toLocaleString()} {settings.unit}
+                                  </span>
+                                )}
+                                <span>{weekSession.totalSets} sets</span>
+                              </p>
+                            )
                           ) : (
                             <p className="mt-0.5 truncate text-[11px] text-[#8E8E98]">
                               {rt.subtitle}

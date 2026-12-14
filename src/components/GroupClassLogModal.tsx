@@ -13,6 +13,7 @@ const DURATION_PRESETS = [30, 45, 50, 60];
 interface GroupClassLogModalProps {
   settings: AppSettings;
   initialDateKey: string; // YYYY-MM-DD
+  initialRoutineId?: string;
   initialClassTypeId?: string;
   initialDurationMinutes?: number;
   initialCustomLabel?: string;
@@ -31,6 +32,7 @@ export function toLocalDateKey(date: Date): string {
 export function GroupClassLogModal({
   settings,
   initialDateKey,
+  initialRoutineId,
   initialClassTypeId,
   initialDurationMinutes,
   initialCustomLabel,
@@ -101,7 +103,7 @@ export function GroupClassLogModal({
 
     const session: WorkoutSession = {
       id: `cls_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-      routineId: `class:${classDef.id}`,
+      routineId: initialRoutineId || `class:${classDef.id}`,
       routineName: classDef.name,
       tag: 'GROUP CLASS',
       startedAt: startedDate.toISOString(),

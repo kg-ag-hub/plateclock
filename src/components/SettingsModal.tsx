@@ -1,5 +1,5 @@
 import { AlertTriangle, Camera, Check, CheckCircle2, Cloud, Database, Download, Eye, KeyRound, LogIn, LogOut, Megaphone, Palette, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Smartphone, Upload, User, UserPlus, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CloudUser } from '../lib/cloudSync';
 import { ACCENT_THEMES } from '../lib/theme';
 import type { AppSettings } from '../types';
@@ -70,7 +70,22 @@ export function SettingsModal({
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [confirmCloudDelete, setConfirmCloudDelete] = useState(false);
   const [showInstallSteps, setShowInstallSteps] = useState(false);
+  const [bodyWeightDraft, setBodyWeightDraft] = useState<string>(
+    settings.bodyWeight > 0 ? String(settings.bodyWeight) : ''
+  );
   const avatarGender = resolveAvatarGender(settings.avatarGender, settings.gender);
+
+  useEffect(() => {
+    const parsedDraft = parseFloat(bodyWeightDraft);
+    const current = settings.bodyWeight > 0 ? settings.bodyWeight : 0;
+    if (
+      (current === 0 && bodyWeightDraft.trim() !== '') ||
+      (current > 0 && parsedDraft !== current)
+    ) {
+      setBodyWeightDraft(current > 0 ? String(current) : '');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.bodyWeight]);
 
   const toggle = (key: keyof AppSettings) => {
     onUpdate({ ...settings, [key]: !settings[key] });
@@ -557,16 +572,39 @@ export function SettingsModal({
                 BODY WEIGHT ({settings.unit})
               </p>
               <input
-                type="number"
-                inputMode="numeric"
-                value={settings.bodyWeight}
-                onChange={(e) =>
-                  onUpdate({
-                    ...settings,
-                    bodyWeight: Math.max(60, parseInt(e.target.value, 10) || 185),
-                  })
-                }
-                className="mt-2 w-full rounded-lg border border-white/10 bg-[#0E0E12] px-3 py-2 text-center font-mono-num text-sm font-extrabold text-white focus:border-accent focus:outline-none"
+                type="text"
+                inputMode="decimal"
+                value={bodyWeightDraft}
+                placeholder={settings.unit === 'kg' ? 'e.g. 68' : 'e.g. 150'}
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/[^0-9.]/g, '').slice(0, 6);
+                  setBodyWeightDraft(cleaned);
+                  if (cleaned === '') return;
+                  const parsed = Math.round(parseFloat(cleaned));
+                  if (Number.isFinite(parsed) && parsed >= 30 && parsed <= 600) {
+                    onUpdate({ ...settings, bodyWeight: parsed });
+                  }
+                }}
+                onBlur={() => {
+                  const trimmed = bodyWeightDraft.trim();
+                  if (!trimmed) {
+                    onUpdate({ ...settings, bodyWeight: 0 });
+                    setBodyWeightDraft('');
+                    return;
+                  }
+                  const parsed = Math.round(parseFloat(trimmed));
+                  if (!Number.isFinite(parsed) || parsed <= 0) {
+                    const fallback = settings.bodyWeight > 0 ? settings.bodyWeight : 0;
+                    setBodyWeightDraft(fallback > 0 ? String(fallback) : '');
+                    return;
+                  }
+                  const clamped = Math.min(600, Math.max(30, parsed));
+                  setBodyWeightDraft(String(clamped));
+                  if (clamped !== settings.bodyWeight) {
+                    onUpdate({ ...settings, bodyWeight: clamped });
+                  }
+                }}
+                className="mt-2 w-full rounded-lg border border-white/10 bg-[#0E0E12] px-3 py-2 text-center font-mono-num text-sm font-extrabold text-white placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
               />
             </div>
             <div className="rounded-2xl border border-white/10 bg-[#17171E] p-3">
