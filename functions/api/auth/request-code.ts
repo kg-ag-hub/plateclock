@@ -1,13 +1,15 @@
 import {
   assertSameOrigin,
   checkEmailCodeRateLimits,
+  enforceTaggedUsername,
   generateSixDigitCode,
   isValidEmail,
   jsonResponse,
   normalizeEmail,
   randomHex,
+  randomThreeDigitTag,
   requireDb,
-  sanitizeUsername,
+  sanitizeUsernameBase,
   sha256Hex,
   type Env,
 } from '../../_shared/auth';
@@ -91,18 +93,20 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
     return jsonResponse({ error: rateCheck.error }, rateCheck.status);
   }
 
-  let username = existing?.username ?? sanitizeUsername(payload.username ?? '');
+  let username = existing?.username ?? '';
   if (!existing) {
-    if (username.length < 2) {
-      const prefix = sanitizeUsername(email.split('@')[0]).slice(0, 14) || 'lifter';
-      username = `${prefix}_${Math.floor(100 + Math.random() * 900)}`;
-    }
-    const taken = await db
-      .prepare('SELECT id FROM users WHERE username = ?')
-      .bind(username)
-      .first<{ id: string }>();
-    if (taken) {
-      username = `${username.replace(/_+\d{3}$/, '').slice(0, 20)}_${Math.floor(100 + Math.random() * 900)}`;
+    const emailFallback = sanitizeUsernameBase(email.split('@')[0] ?? '') || 'athlete';
+    username = enforceTaggedUsername(payload.username ?? '', emailFallback);
+    const basePart = username.replace(/_\d{3}$/, '');
+
+    // Guarantee uniqueness by re-rolling the 3-digit tag if already taken
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const taken = await db
+        .prepare('SELECT id FROM users WHERE username = ?')
+        .bind(username)
+        .first<{ id: string }>();
+      if (!taken) break;
+      username = `${basePart}_${randomThreeDigitTag()}`;
     }
 
     await db

@@ -32,23 +32,41 @@ interface AuthModalProps {
   onClose: () => void;
 }
 
-function sanitizeHandle(raw: string): string {
+function sanitizeHandleBase(raw: string): string {
   return raw
     .toLowerCase()
     .replace(/^@+/, '')
-    .replace(/[^a-z0-9_-]/g, '')
-    .slice(0, 24);
+    .replace(/[^a-z0-9-]/g, '')
+    .slice(0, 18);
+}
+
+function sanitizeDigits(raw: string): string {
+  return raw.replace(/\D/g, '').slice(0, 3);
 }
 
 function randomThreeDigits(): string {
   return String(Math.floor(100 + Math.random() * 900));
 }
 
-function buildHandleFromEmail(rawEmail: string, suffix: string): string {
+function splitTaggedHandle(raw: string, fallbackDigits: string): { base: string; digits: string } {
+  const trimmed = raw.trim().toLowerCase().replace(/^@+/, '');
+  const match = trimmed.match(/^([a-z0-9_-]+?)_(\d{1,3})$/);
+  if (match) {
+    return {
+      base: sanitizeHandleBase(match[1]),
+      digits: match[2].padStart(3, '0').slice(-3),
+    };
+  }
+  return {
+    base: sanitizeHandleBase(trimmed.replace(/_+\d*$/, '')),
+    digits: fallbackDigits,
+  };
+}
+
+function baseFromEmail(rawEmail: string): string {
   const localPart = rawEmail.split('@')[0] ?? '';
-  const clean = sanitizeHandle(localPart).replace(/_+\d{3}$/, '').slice(0, 16);
-  if (clean.length >= 2) return `${clean}_${suffix}`;
-  return `athlete_${suffix}`;
+  const clean = sanitizeHandleBase(localPart.replace(/_+\d{3}$/, ''));
+  return clean.length >= 2 ? clean : '';
 }
 
 export function AuthModal({
@@ -63,14 +81,16 @@ export function AuthModal({
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [step, setStep] = useState<'EMAIL' | 'CODE'>('EMAIL');
   const [email, setEmail] = useState(initialEmail);
-  const [autoSuffix, setAutoSuffix] = useState<string>(randomThreeDigits);
-  const [usernameTouched, setUsernameTouched] = useState<boolean>(Boolean(initialUsername.trim()));
-  const [username, setUsername] = useState<string>(() => {
-    const cleanInit = sanitizeHandle(initialUsername);
-    if (cleanInit) return cleanInit;
-    if (initialEmail.trim()) return buildHandleFromEmail(initialEmail, autoSuffix);
+  const [initialTag] = useState<string>(randomThreeDigits);
+  const parsedInit = splitTaggedHandle(initialUsername, initialTag);
+  const [usernameTouched, setUsernameTouched] = useState<boolean>(Boolean(parsedInit.base));
+  const [handleBase, setHandleBase] = useState<string>(() => {
+    if (parsedInit.base) return parsedInit.base;
+    if (initialEmail.trim()) return baseFromEmail(initialEmail);
     return '';
   });
+  const [handleDigits, setHandleDigits] = useState<string>(parsedInit.digits);
+  const fullUsername = handleBase ? `${handleBase}_${handleDigits}` : '';
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [code, setCode] = useState('');
 
@@ -84,11 +104,9 @@ export function AuthModal({
     setError(null);
     setErrorCode(null);
     setInfo(null);
-    if (nextMode === 'signup' && !usernameTouched && !username.trim() && email.trim()) {
-      const local = (email.split('@')[0] ?? '').trim();
-      if (local.length >= 2) {
-        setUsername(buildHandleFromEmail(email, autoSuffix));
-      }
+    if (nextMode === 'signup' && !usernameTouched && !handleBase.trim() && email.trim()) {
+      const derived = baseFromEmail(email);
+      if (derived) setHandleBase(derived);
     }
   };
 
@@ -98,16 +116,27 @@ export function AuthModal({
     setErrorCode(null);
     setInfo(null);
 
-    if (mode === 'signup' && !consentAccepted) {
-      setError('Please check the Data Disclosure & Privacy Policy box to create your account.');
-      return;
+    if (mode === 'signup') {
+      const cleanBase = sanitizeHandleBase(handleBase);
+      if (cleanBase.length < 2) {
+        setError('Please enter at least 2 letters/numbers for your username name.');
+        return;
+      }
+      if (!/^\d{3}$/.test(handleDigits)) {
+        setError('Please enter 3 numbers after the underscore (e.g. 001 or 256).');
+        return;
+      }
+      if (!consentAccepted) {
+        setError('Please check the Data Disclosure & Privacy Policy box to create your account.');
+        return;
+      }
     }
 
     setLoading(true);
     try {
       const res = await requestEmailLoginCode({
         email,
-        username: mode === 'signup' ? username : undefined,
+        username: mode === 'signup' ? fullUsername : undefined,
         consentAccepted: mode === 'signup' ? consentAccepted : undefined,
         mode,
       });
@@ -294,11 +323,11 @@ export function AuthModal({
                       const val = e.target.value;
                       setEmail(val);
                       if (mode === 'signup' && !usernameTouched) {
-                        const local = (val.split('@')[0] ?? '').trim();
-                        if (local.length >= 2) {
-                          setUsername(buildHandleFromEmail(val, autoSuffix));
+                        const derived = baseFromEmail(val);
+                        if (derived) {
+                          setHandleBase(derived);
                         } else if (!val.trim()) {
-                          setUsername('');
+                          setHandleBase('');
                         }
                       }
                     }}
@@ -313,40 +342,57 @@ export function AuthModal({
                   <div>
                     <div className="flex items-center justify-between">
                       <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
-                        USERNAME (AUTO-FILLED — EDITABLE)
+                        USERNAME (NAME + _ + 3 DIGITS)
                       </label>
                       <button
                         type="button"
-                        onClick={() => {
-                          const nextDigits = randomThreeDigits();
-                          setAutoSuffix(nextDigits);
-                          const base =
-                            username.trim().replace(/_+\d{3}$/, '') ||
-                            (email.split('@')[0] ?? '') ||
-                            'athlete';
-                          const cleanBase = sanitizeHandle(base).slice(0, 16) || 'athlete';
-                          setUsername(`${cleanBase}_${nextDigits}`);
-                        }}
+                        onClick={() => setHandleDigits(randomThreeDigits())}
                         className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-accent hover:underline"
                         title="Roll a new 3-digit tag"
                       >
                         <Dices className="w-3 h-3" />
-                        Roll
+                        Roll #
                       </button>
                     </div>
-                    <div className="relative mt-1.5">
-                      <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-accent" />
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <div className="relative flex-1 min-w-0">
+                        <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-accent" />
+                        <input
+                          type="text"
+                          value={handleBase}
+                          onChange={(e) => {
+                            setUsernameTouched(true);
+                            setHandleBase(sanitizeHandleBase(e.target.value));
+                          }}
+                          placeholder="name"
+                          maxLength={18}
+                          className="w-full rounded-xl border border-white/12 bg-[#16161E] py-3 pl-9 pr-3 font-mono-num text-sm font-bold text-white placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
+                        />
+                      </div>
+                      <span
+                        className="select-none px-1 font-mono-num text-lg font-black text-accent"
+                        aria-hidden="true"
+                      >
+                        _
+                      </span>
                       <input
                         type="text"
-                        value={username}
-                        onChange={(e) => {
-                          setUsernameTouched(true);
-                          setUsername(sanitizeHandle(e.target.value));
-                        }}
-                        placeholder={`e.g. chris_${autoSuffix}`}
-                        className="w-full rounded-xl border border-white/12 bg-[#16161E] py-3 pl-9 pr-3 font-mono-num text-sm font-bold text-white placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
+                        inputMode="numeric"
+                        value={handleDigits}
+                        onChange={(e) => setHandleDigits(sanitizeDigits(e.target.value))}
+                        placeholder="001"
+                        maxLength={3}
+                        aria-label="3-digit tag number"
+                        className="w-[74px] shrink-0 rounded-xl border border-accent/35 bg-[#16161E] py-3 px-2 text-center font-mono-num text-sm font-black tracking-widest text-accent placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
                       />
                     </div>
+                    <p className="mt-1 text-[10px] text-[#7A7A86]">
+                      Your tag:{' '}
+                      <span className="font-mono-num font-bold text-white/90">
+                        @{handleBase || 'name'}_{handleDigits.padEnd(3, '#')}
+                      </span>{' '}
+                      (3 numbers required)
+                    </p>
                   </div>
 
                   {/* Mandatory Data Disclosure Consent (New Users Only) */}

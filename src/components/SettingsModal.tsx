@@ -1,4 +1,4 @@
-import { AlertTriangle, Camera, Check, CheckCircle2, Cloud, Database, Download, Eye, KeyRound, LogIn, LogOut, Megaphone, Palette, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Smartphone, Upload, User, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, CheckCircle2, Cloud, Database, Dices, Download, Eye, KeyRound, LogIn, LogOut, Megaphone, Palette, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Smartphone, Upload, User, UserPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CloudUser } from '../lib/cloudSync';
 import { ACCENT_THEMES } from '../lib/theme';
@@ -73,6 +73,38 @@ export function SettingsModal({
   const [bodyWeightDraft, setBodyWeightDraft] = useState<string>(
     settings.bodyWeight > 0 ? String(settings.bodyWeight) : ''
   );
+  const [heightFeetDraft, setHeightFeetDraft] = useState<string>(
+    settings.heightFeet ? String(settings.heightFeet) : ''
+  );
+  const [heightInchesDraft, setHeightInchesDraft] = useState<string>(
+    settings.heightInches !== undefined ? String(settings.heightInches) : ''
+  );
+  const [heightCmDraft, setHeightCmDraft] = useState<string>(
+    settings.heightCm ? String(settings.heightCm) : ''
+  );
+
+  // Split username into editable base + locked "_" + required 3-digit tag
+  const parseSplitHandle = (raw: string) => {
+    const clean = (raw || '').toLowerCase().replace(/^@+/, '');
+    const m = clean.match(/^([a-z0-9_-]+?)_(\d{3})$/);
+    if (m) {
+      return {
+        base: m[1].replace(/[^a-z0-9-]/g, '').slice(0, 18),
+        digits: m[2],
+      };
+    }
+    return {
+      base: clean.replace(/_+\d*$/, '').replace(/[^a-z0-9-]/g, '').slice(0, 18),
+      digits: String(Math.floor(100 + Math.random() * 900)),
+    };
+  };
+  const [handleBaseDraft, setHandleBaseDraft] = useState<string>(
+    () => parseSplitHandle(settings.userId).base
+  );
+  const [handleDigitsDraft, setHandleDigitsDraft] = useState<string>(
+    () => parseSplitHandle(settings.userId).digits
+  );
+
   const avatarGender = resolveAvatarGender(settings.avatarGender, settings.gender);
 
   useEffect(() => {
@@ -86,6 +118,49 @@ export function SettingsModal({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.bodyWeight]);
+
+  useEffect(() => {
+    if (settings.heightFeet && String(settings.heightFeet) !== heightFeetDraft) {
+      setHeightFeetDraft(String(settings.heightFeet));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.heightFeet]);
+
+  useEffect(() => {
+    if (
+      settings.heightInches !== undefined &&
+      String(settings.heightInches) !== heightInchesDraft
+    ) {
+      setHeightInchesDraft(String(settings.heightInches));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.heightInches]);
+
+  useEffect(() => {
+    if (settings.heightCm && String(settings.heightCm) !== heightCmDraft) {
+      setHeightCmDraft(String(settings.heightCm));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.heightCm]);
+
+  useEffect(() => {
+    const combined =
+      handleBaseDraft.length >= 2 && /^\d{3}$/.test(handleDigitsDraft)
+        ? `${handleBaseDraft}_${handleDigitsDraft}`
+        : '';
+    if (settings.userId && settings.userId !== combined) {
+      const next = parseSplitHandle(settings.userId);
+      setHandleBaseDraft(next.base);
+      setHandleDigitsDraft(next.digits);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.userId]);
+
+  const commitSplitHandle = (nextBase: string, nextDigits: string) => {
+    if (nextBase.length >= 2 && /^\d{3}$/.test(nextDigits)) {
+      onUpdate({ ...settings, userId: `${nextBase}_${nextDigits}` });
+    }
+  };
 
   const toggle = (key: keyof AppSettings) => {
     onUpdate({ ...settings, [key]: !settings[key] });
@@ -484,7 +559,7 @@ export function SettingsModal({
                   className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#0E0E12] px-3 py-2 text-xs font-bold text-white focus:border-accent focus:outline-none"
                 />
               </div>
-              <div>
+              <div className="col-span-2">
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E8E98]">
                   FIRST NAME
                 </p>
@@ -497,30 +572,72 @@ export function SettingsModal({
                   className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#0E0E12] px-3 py-2 text-xs font-bold text-white focus:border-accent focus:outline-none"
                 />
               </div>
-              <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E8E98]">
-                  USERNAME
-                </p>
-                <div className="relative mt-1.5">
-                  <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono-num text-xs font-extrabold text-accent">
-                    @
+              <div className="col-span-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E8E98]">
+                    USERNAME (NAME + _ + 3 DIGITS)
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextDigits = String(Math.floor(100 + Math.random() * 900));
+                      setHandleDigitsDraft(nextDigits);
+                      commitSplitHandle(handleBaseDraft, nextDigits);
+                    }}
+                    className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-accent hover:underline"
+                    title="Roll a new 3-digit tag"
+                  >
+                    <Dices className="w-3 h-3" />
+                    Roll #
+                  </button>
+                </div>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <div className="relative flex-1 min-w-0">
+                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono-num text-xs font-extrabold text-accent">
+                      @
+                    </span>
+                    <input
+                      type="text"
+                      value={handleBaseDraft}
+                      onChange={(e) => {
+                        const cleanBase = e.target.value
+                          .toLowerCase()
+                          .replace(/^@+/, '')
+                          .replace(/[^a-z0-9-]/g, '')
+                          .slice(0, 18);
+                        setHandleBaseDraft(cleanBase);
+                        commitSplitHandle(cleanBase, handleDigitsDraft);
+                      }}
+                      placeholder="name"
+                      maxLength={18}
+                      className="w-full rounded-lg border border-white/10 bg-[#0E0E12] py-2 pl-6 pr-2.5 font-mono-num text-xs font-bold text-white focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                  <span
+                    className="select-none px-0.5 font-mono-num text-base font-black text-accent"
+                    aria-hidden="true"
+                  >
+                    _
                   </span>
                   <input
                     type="text"
-                    value={settings.userId}
-                    onChange={(e) =>
-                      onUpdate({
-                        ...settings,
-                        userId: e.target.value
-                          .toLowerCase()
-                          .replace(/^@+/, '')
-                          .replace(/[^a-z0-9_-]/g, '')
-                          .slice(0, 24),
-                      })
-                    }
-                    placeholder="handle"
-                    maxLength={24}
-                    className="w-full rounded-lg border border-white/10 bg-[#0E0E12] py-2 pl-6 pr-2.5 font-mono-num text-xs font-bold text-white focus:border-accent focus:outline-none"
+                    inputMode="numeric"
+                    value={handleDigitsDraft}
+                    onChange={(e) => {
+                      const cleanDigits = e.target.value.replace(/\D/g, '').slice(0, 3);
+                      setHandleDigitsDraft(cleanDigits);
+                      commitSplitHandle(handleBaseDraft, cleanDigits);
+                    }}
+                    onBlur={() => {
+                      if (!/^\d{3}$/.test(handleDigitsDraft)) {
+                        const fallback = parseSplitHandle(settings.userId).digits;
+                        setHandleDigitsDraft(fallback);
+                      }
+                    }}
+                    placeholder="001"
+                    maxLength={3}
+                    aria-label="3-digit username tag"
+                    className="w-[62px] shrink-0 rounded-lg border border-accent/35 bg-[#0E0E12] py-2 px-1.5 text-center font-mono-num text-xs font-black tracking-widest text-accent focus:border-accent focus:outline-none"
                   />
                 </div>
               </div>
@@ -565,7 +682,7 @@ export function SettingsModal({
             </div>
           </div>
 
-          {/* Body Weight & Weekly Goal */}
+          {/* Body Weight & Height */}
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-2xl border border-white/10 bg-[#17171E] p-3">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E8E98]">
@@ -607,39 +724,172 @@ export function SettingsModal({
                 className="mt-2 w-full rounded-lg border border-white/10 bg-[#0E0E12] px-3 py-2 text-center font-mono-num text-sm font-extrabold text-white placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
               />
             </div>
+
             <div className="rounded-2xl border border-white/10 bg-[#17171E] p-3">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E8E98]">
+                HEIGHT ({settings.unit === 'kg' ? 'cm' : 'ft / in'})
+              </p>
+              {settings.unit === 'kg' ? (
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={heightCmDraft}
+                  placeholder="e.g. 175"
+                  onChange={(e) => {
+                    const cleaned = e.target.value.replace(/\D/g, '').slice(0, 3);
+                    setHeightCmDraft(cleaned);
+                    if (!cleaned) return;
+                    const cm = parseInt(cleaned, 10);
+                    if (cm >= 90 && cm <= 250) {
+                      const totalInches = Math.round(cm / 2.54);
+                      onUpdate({
+                        ...settings,
+                        heightCm: cm,
+                        heightFeet: Math.floor(totalInches / 12),
+                        heightInches: totalInches % 12,
+                      });
+                    }
+                  }}
+                  onBlur={() => {
+                    const trimmed = heightCmDraft.trim();
+                    if (!trimmed) return;
+                    const cm = parseInt(trimmed, 10);
+                    if (!Number.isFinite(cm)) return;
+                    const clamped = Math.min(250, Math.max(90, cm));
+                    setHeightCmDraft(String(clamped));
+                    const totalInches = Math.round(clamped / 2.54);
+                    onUpdate({
+                      ...settings,
+                      heightCm: clamped,
+                      heightFeet: Math.floor(totalInches / 12),
+                      heightInches: totalInches % 12,
+                    });
+                  }}
+                  className="mt-2 w-full rounded-lg border border-white/10 bg-[#0E0E12] px-3 py-2 text-center font-mono-num text-sm font-extrabold text-white placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
+                />
+              ) : (
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={heightFeetDraft}
+                      placeholder="5"
+                      maxLength={1}
+                      aria-label="Height feet"
+                      onChange={(e) => {
+                        const cleaned = e.target.value.replace(/\D/g, '').slice(0, 1);
+                        setHeightFeetDraft(cleaned);
+                        if (!cleaned) return;
+                        const ft = parseInt(cleaned, 10);
+                        if (ft >= 3 && ft <= 8) {
+                          const inc = settings.heightInches ?? 0;
+                          onUpdate({
+                            ...settings,
+                            heightFeet: ft,
+                            heightCm: Math.round((ft * 12 + inc) * 2.54),
+                          });
+                        }
+                      }}
+                      onBlur={() => {
+                        const trimmed = heightFeetDraft.trim();
+                        if (!trimmed) return;
+                        const ft = Math.min(8, Math.max(3, parseInt(trimmed, 10) || 5));
+                        setHeightFeetDraft(String(ft));
+                        const inc = settings.heightInches ?? 0;
+                        onUpdate({
+                          ...settings,
+                          heightFeet: ft,
+                          heightCm: Math.round((ft * 12 + inc) * 2.54),
+                        });
+                      }}
+                      className="w-full rounded-lg border border-white/10 bg-[#0E0E12] py-2 pl-2 pr-6 text-center font-mono-num text-sm font-extrabold text-white placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
+                    />
+                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black text-[#7A7A86]">
+                      ft
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={heightInchesDraft}
+                      placeholder="8"
+                      maxLength={2}
+                      aria-label="Height inches"
+                      onChange={(e) => {
+                        const cleaned = e.target.value.replace(/\D/g, '').slice(0, 2);
+                        setHeightInchesDraft(cleaned);
+                        if (!cleaned) return;
+                        const inc = parseInt(cleaned, 10);
+                        if (inc >= 0 && inc <= 11) {
+                          const ft = settings.heightFeet || 5;
+                          onUpdate({
+                            ...settings,
+                            heightInches: inc,
+                            heightCm: Math.round((ft * 12 + inc) * 2.54),
+                          });
+                        }
+                      }}
+                      onBlur={() => {
+                        const trimmed = heightInchesDraft.trim();
+                        if (!trimmed) return;
+                        const inc = Math.min(11, Math.max(0, parseInt(trimmed, 10) || 0));
+                        setHeightInchesDraft(String(inc));
+                        const ft = settings.heightFeet || 5;
+                        onUpdate({
+                          ...settings,
+                          heightInches: inc,
+                          heightCm: Math.round((ft * 12 + inc) * 2.54),
+                        });
+                      }}
+                      className="w-full rounded-lg border border-white/10 bg-[#0E0E12] py-2 pl-2 pr-6 text-center font-mono-num text-sm font-extrabold text-white placeholder:text-[#5C5C68] focus:border-accent focus:outline-none"
+                    />
+                    <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-black text-[#7A7A86]">
+                      in
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Weekly Goal Days */}
+          <div className="rounded-2xl border border-white/10 bg-[#17171E] p-3 flex items-center justify-between gap-3">
+            <div>
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E8E98]">
                 WEEKLY GOAL DAYS
               </p>
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdate({
-                      ...settings,
-                      weeklyGoalDays: Math.max(1, (settings.weeklyGoalDays || 4) - 1),
-                    })
-                  }
-                  className="h-9 w-9 rounded-lg bg-white/10 text-sm font-black"
-                >
-                  -
-                </button>
-                <span className="font-display text-2xl font-black text-accent">
-                  {settings.weeklyGoalDays || 4}d
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdate({
-                      ...settings,
-                      weeklyGoalDays: Math.min(7, (settings.weeklyGoalDays || 4) + 1),
-                    })
-                  }
-                  className="h-9 w-9 rounded-lg bg-white/10 text-sm font-black"
-                >
-                  +
-                </button>
-              </div>
+              <p className="text-[11px] text-[#7A7A86]">Target sessions per week</p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdate({
+                    ...settings,
+                    weeklyGoalDays: Math.max(1, (settings.weeklyGoalDays || 4) - 1),
+                  })
+                }
+                className="h-9 w-9 rounded-lg bg-white/10 text-sm font-black"
+              >
+                -
+              </button>
+              <span className="min-w-[36px] text-center font-display text-2xl font-black text-accent">
+                {settings.weeklyGoalDays || 4}d
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdate({
+                    ...settings,
+                    weeklyGoalDays: Math.min(7, (settings.weeklyGoalDays || 4) + 1),
+                  })
+                }
+                className="h-9 w-9 rounded-lg bg-white/10 text-sm font-black"
+              >
+                +
+              </button>
             </div>
           </div>
 

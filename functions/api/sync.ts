@@ -1,6 +1,7 @@
 import {
   assertSameOrigin,
   getAuthenticatedUser,
+  isValidTaggedUsername,
   jsonResponse,
   requireDb,
   type Env,
@@ -125,10 +126,33 @@ export async function onRequestPut(context: { request: Request; env: Env }): Pro
   const nowIso = new Date().toISOString();
 
   // Strip local-only Gemini API key before storing in cloud DB for extra security
-  const safeSettings =
+  const safeSettings: Record<string, unknown> =
     body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings)
       ? { ...body.settings, geminiApiKey: '' }
       : {};
+
+  // Keep users.username synced when the user updates their tagged handle (`name_123`) in Settings
+  if (typeof safeSettings.userId === 'string') {
+    const requestedHandle = safeSettings.userId.trim().toLowerCase();
+    if (isValidTaggedUsername(requestedHandle) && requestedHandle !== user.username) {
+      const conflict = await db
+        .prepare('SELECT id FROM users WHERE username = ? AND id != ?')
+        .bind(requestedHandle, user.id)
+        .first<{ id: string }>();
+      if (!conflict) {
+        await db
+          .prepare('UPDATE users SET username = ?, updated_at = ? WHERE id = ?')
+          .bind(requestedHandle, nowIso, user.id)
+          .run();
+      } else {
+        // Handle already taken by another athlete — keep user's existing canonical username
+        safeSettings.userId = user.username;
+      }
+    } else if (!isValidTaggedUsername(requestedHandle) && user.username) {
+      // Never allow saving a bare letter-only username without `_NNN`
+      safeSettings.userId = user.username;
+    }
+  }
   const safeRoutines = Array.isArray(body.routines) ? body.routines.slice(0, 30) : [];
   const safeCustomExercises = Array.isArray(body.customExercises)
     ? body.customExercises.slice(0, 200)

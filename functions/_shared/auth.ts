@@ -99,6 +99,43 @@ export function sanitizeUsername(raw: string): string {
     .slice(0, 24);
 }
 
+export function sanitizeUsernameBase(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/^@+/, '')
+    .replace(/[^a-z0-9-]/g, '')
+    .slice(0, 18);
+}
+
+export function randomThreeDigitTag(): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(100 + (buf[0] % 900));
+}
+
+/**
+ * Enforces the PlateClock tagged handle format: `<name>_<3 digits>` (e.g. `chris_001`).
+ * Never allows a bare letter-only username without `_NNN`.
+ */
+export function enforceTaggedUsername(raw: string, fallbackBase = 'athlete'): string {
+  const cleaned = sanitizeUsername(raw);
+  const match = cleaned.match(/^([a-z0-9_-]+?)_(\d{3})$/);
+  const rawBase = match ? match[1] : cleaned.replace(/_+\d*$/, '');
+  let base = sanitizeUsernameBase(rawBase);
+  if (base.length < 2) {
+    base = sanitizeUsernameBase(fallbackBase);
+  }
+  if (base.length < 2) {
+    base = 'athlete';
+  }
+  const tag = match ? match[2] : randomThreeDigitTag();
+  return `${base}_${tag}`;
+}
+
+export function isValidTaggedUsername(raw: string): boolean {
+  return /^[a-z0-9-]{2,18}_\d{3}$/.test(raw);
+}
+
 function toHex(buf: ArrayBuffer | Uint8Array): string {
   const arr = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   return Array.from(arr)
