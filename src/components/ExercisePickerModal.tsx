@@ -46,7 +46,6 @@ export function ExercisePickerModal({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [muscleFilter, setMuscleFilter] = useState<MuscleGroup | 'ALL'>('ALL');
-  const [showProAll, setShowProAll] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [newMuscle, setNewMuscle] = useState<MuscleGroup>('CHEST & TRICEPS');
@@ -55,7 +54,6 @@ export function ExercisePickerModal({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return exercises.filter((ex) => {
-      if (!q && !showProAll && ex.tier === 'pro') return false;
       if (muscleFilter !== 'ALL' && ex.muscle !== muscleFilter) return false;
       if (!q) return true;
       return (
@@ -65,7 +63,7 @@ export function ExercisePickerModal({
         (ex.shortHint?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [exercises, query, muscleFilter, showProAll]);
+  }, [exercises, query, muscleFilter]);
 
   const handleCreate = () => {
     const trimmed = newName.trim();
@@ -111,7 +109,7 @@ export function ExercisePickerModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm">
-      <div className="flex max-h-[88dvh] w-full max-w-[480px] md:max-w-[560px] flex-col rounded-t-3xl sm:rounded-3xl border border-white/15 bg-[#111115] shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-[540px] md:max-w-[780px] flex-col rounded-t-3xl sm:rounded-3xl border border-white/15 bg-[#111115] shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
@@ -137,35 +135,9 @@ export function ExercisePickerModal({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search bench, squat, cable, dumbbells..."
-              className="w-full rounded-xl border border-white/10 bg-[#18181F] py-3 pl-10 pr-4 text-sm text-white placeholder:text-[#6E6E78] focus:border-accent focus:outline-none"
+              placeholder={`Search all ${exercises.length} exercises (bench, squat, cable, dumbbells...)`}
+              className="w-full rounded-xl border border-white/10 bg-[#18181F] py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-[#6E6E78] focus:border-accent focus:outline-none"
             />
-          </div>
-
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center rounded-xl border border-white/10 bg-[#0D0D11] p-1">
-              <button
-                type="button"
-                onClick={() => setShowProAll(false)}
-                className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase tracking-wider ${
-                  !showProAll ? 'bg-accent text-accent-ink' : 'text-[#8E8E98]'
-                }`}
-              >
-                Essentials
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowProAll(true)}
-                className={`rounded-lg px-3 py-1 text-[10px] font-black uppercase tracking-wider ${
-                  showProAll ? 'bg-accent text-accent-ink' : 'text-[#8E8E98]'
-                }`}
-              >
-                Show All ({exercises.length})
-              </button>
-            </div>
-            <span className="text-[10px] font-bold text-[#6E6E78]">
-              Search matches everything
-            </span>
           </div>
 
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -250,7 +222,7 @@ export function ExercisePickerModal({
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-5">
           {filtered.length === 0 ? (
             <p className="py-10 text-center text-sm text-[#8E8E98]">
               No matching exercises. Tap &ldquo;Create Custom Exercise&rdquo; above!
@@ -260,64 +232,64 @@ export function ExercisePickerModal({
               const items = filtered.filter((ex) => ex.muscle === sec.id);
               if (items.length === 0) return null;
               return (
-                <div key={sec.id} className="space-y-1.5">
+                <div key={sec.id} className="space-y-2">
                   <div className="flex items-baseline justify-between px-1">
-                    <span className="font-display italic text-base font-black uppercase text-accent">
+                    <span className="font-display italic text-lg font-black uppercase text-accent">
                       {sec.label}
                     </span>
-                    <span className="text-[10px] text-[#6E6E78]">{sec.hint}</span>
+                    <span className="text-[10px] font-bold text-[#6E6E78]">
+                      {items.length} moves • {sec.hint}
+                    </span>
                   </div>
-                  {items.map((ex) => {
-                    const selIdx = isMulti ? selectedIds.indexOf(ex.id) : -1;
-                    const isSelected = selIdx !== -1;
-                    const alreadyIn = isMulti && existingSet.has(ex.id);
-                    return (
-                      <button
-                        key={ex.id}
-                        type="button"
-                        onClick={() => (isMulti ? toggleMultiSelect(ex) : onSelect(ex))}
-                        className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left active:scale-[0.99] transition-all ${
-                          isSelected
-                            ? 'border-accent bg-accent/14 shadow-accent-soft'
-                            : 'border-white/5 bg-[#17171D] hover:border-accent/50'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0E0E13] border border-white/8">
-                            <ExerciseStickFigure kind={ex.figure} className="w-8 h-8" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <p className="truncate text-sm font-bold text-white">{ex.name}</p>
-                              {alreadyIn && !isSelected && (
-                                <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-black uppercase text-[#9A9AA6]">
-                                  IN DAY
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] font-semibold text-[#8E8E98]">
-                              {ex.shortHint ?? ex.equipment}
-                            </p>
-                          </div>
-                        </div>
-                        {isMulti ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                    {items.map((ex) => {
+                      const selIdx = isMulti ? selectedIds.indexOf(ex.id) : -1;
+                      const isSelected = selIdx !== -1;
+                      const alreadyIn = isMulti && existingSet.has(ex.id);
+                      return (
+                        <button
+                          key={ex.id}
+                          type="button"
+                          onClick={() => (isMulti ? toggleMultiSelect(ex) : onSelect(ex))}
+                          className={`relative flex flex-col items-center rounded-2xl border p-2.5 text-center active:scale-[0.98] transition-all ${
+                            isSelected
+                              ? 'border-accent bg-accent/14 shadow-accent-soft'
+                              : 'border-white/8 bg-[#17171D] hover:border-accent/50'
+                          }`}
+                        >
+                          {/* Top-left IN DAY badge */}
+                          {alreadyIn && !isSelected && (
+                            <span className="absolute left-2 top-2 rounded bg-white/12 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-[#B4BDCB]">
+                              IN DAY
+                            </span>
+                          )}
+
+                          {/* Top-right selection number / + badge */}
                           <span
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border font-mono-num text-xs font-black transition-colors ${
+                            className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg border font-mono-num text-[11px] font-black transition-colors ${
                               isSelected
-                                ? 'border-accent bg-accent text-accent-ink'
-                                : 'border-white/15 bg-white/5 text-white/45'
+                                ? 'border-accent bg-accent text-accent-ink shadow-accent-soft'
+                                : 'border-white/12 bg-[#0E0E13]/85 text-white/45'
                             }`}
                           >
-                            {isSelected ? selIdx + 1 : <Plus className="w-4 h-4" />}
+                            {isSelected ? selIdx + 1 : <Plus className="w-3.5 h-3.5" />}
                           </span>
-                        ) : (
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
-                            <Plus className="w-4 h-4" />
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+
+                          {/* BIG Visual Stick-Figure Icon */}
+                          <div className="flex h-20 w-full items-center justify-center rounded-xl bg-[#0D0D12] border border-white/6 mb-2">
+                            <ExerciseStickFigure kind={ex.figure} className="w-16 h-16" />
+                          </div>
+
+                          <p className="w-full text-xs font-extrabold leading-tight text-white line-clamp-2">
+                            {ex.name}
+                          </p>
+                          <p className="mt-0.5 w-full truncate text-[10px] font-semibold text-[#8E8E98]">
+                            {ex.shortHint ?? ex.equipment}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               );
             })
