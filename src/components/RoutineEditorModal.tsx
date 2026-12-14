@@ -78,7 +78,10 @@ export function RoutineEditorModal({
 }: RoutineEditorModalProps) {
   const dayNumber = parseDayNumber(initialRoutine, allRoutines);
   const [name, setName] = useState(() => stripDayPrefix(initialRoutine?.name ?? ''));
-  const [subtitle, setSubtitle] = useState(initialRoutine?.subtitle ?? '');
+  const rawInitSub = initialRoutine?.subtitle ?? '';
+  const [subtitle, setSubtitle] = useState(
+    /tap add exercises/i.test(rawInitSub) ? '' : rawInitSub
+  );
   const [tag, setTag] = useState<RoutineTag>(initialRoutine?.tag ?? 'STRENGTH');
   const [scheduledWeekday, setScheduledWeekday] = useState<number | undefined>(
     initialRoutine?.scheduledWeekday
@@ -110,7 +113,11 @@ export function RoutineEditorModal({
       };
     }) ?? []
   );
-  const [pickerOpen, setPickerOpen] = useState(false);
+  // Go STRAIGHT to picking exercises when opening a blank lifting day!
+  const [pickerOpen, setPickerOpen] = useState<boolean>(
+    () => !isGroupClass && (initialRoutine?.exercises.length ?? 0) === 0
+  );
+  const [showMoreOptions, setShowMoreOptions] = useState<boolean>(false);
   const [repeatSavePrompt, setRepeatSavePrompt] = useState(false);
   const [linkWithId, setLinkWithId] = useState<string>('');
   const [editorStep, setEditorStep] = useState<1 | 2>(1);
@@ -180,25 +187,35 @@ export function RoutineEditorModal({
     );
   };
 
-  const addExercise = (ex: ExerciseDef) => {
+  const buildRoutineExercise = (ex: ExerciseDef, idxOffset = 0): RoutineExercise => {
     const isCardio = ex.trackingMode === 'distance_time';
     const w = ex.defaultWeight ?? (unit === 'kg' ? 40 : 95);
     const r = ex.defaultReps ?? 10;
+    return {
+      id: `re-${Date.now().toString(36)}-${idxOffset}-${Math.random().toString(36).slice(2, 6)}`,
+      exerciseId: ex.id,
+      restSeconds: ex.defaultRest ?? defaultRestSeconds,
+      bwPercent: ex.isBodyweight ? ex.defaultBwPercent ?? 100 : undefined,
+      sets: isCardio
+        ? [{ weight: w, reps: r }]
+        : [
+            { weight: w, reps: r },
+            { weight: w, reps: r },
+            { weight: w, reps: r },
+          ],
+    };
+  };
+
+  const addExercise = (ex: ExerciseDef) => {
+    setItems((prev) => [...prev, buildRoutineExercise(ex)]);
+    setPickerOpen(false);
+  };
+
+  const addMultipleExercises = (picked: ExerciseDef[]) => {
+    if (picked.length === 0) return;
     setItems((prev) => [
       ...prev,
-      {
-        id: `re-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        exerciseId: ex.id,
-        restSeconds: ex.defaultRest ?? defaultRestSeconds,
-        bwPercent: ex.isBodyweight ? ex.defaultBwPercent ?? 100 : undefined,
-        sets: isCardio
-          ? [{ weight: w, reps: r }]
-          : [
-              { weight: w, reps: r },
-              { weight: w, reps: r },
-              { weight: w, reps: r },
-            ],
-      },
+      ...picked.map((ex, i) => buildRoutineExercise(ex, i)),
     ]);
     setPickerOpen(false);
   };
@@ -332,12 +349,17 @@ export function RoutineEditorModal({
     const cleanFocus = stripDayPrefix(name);
     const formattedName = cleanFocus ? `DAY ${dayNumber} — ${cleanFocus.toUpperCase()}` : `DAY ${dayNumber}`;
 
+    const autoSubtitle = items
+      .slice(0, 4)
+      .map((it) => exerciseMap.get(it.exerciseId)?.name ?? it.exerciseId)
+      .join(', ');
+
     const routine: WorkoutRoutine = {
       id: initialRoutine?.id ?? `routine-${Date.now().toString(36)}`,
       name: formattedName,
       subtitle: isGroupClass && pickedClass
         ? `${pickedClass.name} • ${safeClassMins} min`
-        : subtitle.trim() || `${items.length} exercises • Custom baseline split`,
+        : subtitle.trim() || autoSubtitle || `${items.length} exercises`,
       tag,
       accent: derivedAccent,
       repeatGroupId: disconnectRepeat ? undefined : initialRoutine?.repeatGroupId,
@@ -604,24 +626,61 @@ export function RoutineEditorModal({
           </div>
         ) : editorStep === 1 ? (
           <>
-            {/* STEP 1: ORDER EXERCISES FIRST */}
+            {/* Compact Day Name + Weekday Row */}
+            <div className="rounded-2xl border border-white/10 bg-[#121216] p-3.5 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <span className="flex h-11 shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/12 px-3 font-display text-base font-black uppercase tracking-wider text-accent">
+                    DAY {dayNumber}
+                  </span>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. LEG DAY, UPPER BODY"
+                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#1A1A22] px-3 py-2.5 font-display text-lg font-black uppercase tracking-wide text-white placeholder:text-[#555562] focus:border-accent focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={scheduledWeekday !== undefined ? String(scheduledWeekday) : ''}
+                  onChange={(e) =>
+                    setScheduledWeekday(e.target.value === '' ? undefined : parseInt(e.target.value, 10))
+                  }
+                  aria-label="Weekly calendar day"
+                  className="sm:w-[156px] rounded-xl border border-white/10 bg-[#1A1A22] px-3 py-2.5 text-xs font-bold text-white focus:border-accent focus:outline-none"
+                >
+                  <option value="">Any Day</option>
+                  <option value="0">Every Sun</option>
+                  <option value="1">Every Mon</option>
+                  <option value="2">Every Tue</option>
+                  <option value="3">Every Wed</option>
+                  <option value="4">Every Thu</option>
+                  <option value="5">Every Fri</option>
+                  <option value="6">Every Sat</option>
+                </select>
+              </div>
+            </div>
+
+            {/* EXERCISES LIST */}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="font-display text-xl font-black uppercase tracking-wider text-white">
-                    1. SET EXERCISE ORDER ({items.length})
+                    EXERCISES ({items.length})
                   </h3>
                   <p className="text-[11px] text-[#8E8E98]">
-                    Drag the grip or tap <strong className="text-accent">▲ / ▼</strong> to put lifts in order before updating weights.
+                    {items.length === 0
+                      ? 'Pick the exercises you want on this day.'
+                      : 'Drag or tap ▲ / ▼ to set order, then tap Next for weights.'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPickerOpen(true)}
-                  className="flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-xs font-black uppercase tracking-wider text-accent-ink active:scale-95"
+                  className="flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-black uppercase tracking-wider text-accent-ink active:scale-95"
                 >
                   <Plus className="w-4 h-4" />
-                  Add Move
+                  Add Exercises
                 </button>
               </div>
 
@@ -629,14 +688,14 @@ export function RoutineEditorModal({
                 <button
                   type="button"
                   onClick={() => setPickerOpen(true)}
-                  className="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-white/20 bg-[#121216] py-10 text-center hover:border-accent/50"
+                  className="flex w-full flex-col items-center justify-center rounded-2xl border border-dashed border-accent/40 bg-accent/[0.06] py-10 text-center hover:border-accent"
                 >
                   <Plus className="w-8 h-8 text-accent mb-2" />
                   <p className="font-display text-xl font-extrabold uppercase text-white">
-                    Add Your First Lift
+                    Pick Your Exercises
                   </p>
-                  <p className="text-xs text-[#8E8E98] mt-0.5">
-                    Pick from 56 movements or create custom exercises
+                  <p className="text-xs text-[#9A9AA6] mt-0.5">
+                    Tap all the moves you want — or create a custom exercise
                   </p>
                 </button>
               ) : (
@@ -758,110 +817,87 @@ export function RoutineEditorModal({
               )}
             </div>
 
-            {/* Day Info & Settings */}
-            <div className="space-y-3 rounded-2xl border border-white/10 bg-[#121216] p-4">
-              <div>
-                <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
-                  WORKOUT FOCUS NAME (E.G. LEG DAY, CHEST &amp; ARMS)
-                </label>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <span className="flex h-[52px] shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/12 px-3.5 font-display text-lg font-black uppercase tracking-wider text-accent">
-                    DAY {dayNumber}
-                  </span>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="PUSH POWER"
-                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#1A1A22] px-3.5 py-3 font-display text-xl font-black uppercase tracking-wide text-white placeholder:text-[#555562] focus:border-accent focus:outline-none"
-                  />
-                </div>
-              </div>
+            {/* Collapsed Optional Settings (keeps Step 1 clean & focused on picking exercises) */}
+            <div className="rounded-2xl border border-white/8 bg-[#101015] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowMoreOptions((prev) => !prev)}
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-[11px] font-black uppercase tracking-wider text-[#9A9AA6] hover:text-white"
+              >
+                <span>More Options (Subtitle, Sync Day, Tag)</span>
+                {showMoreOptions ? (
+                  <ChevronUp className="w-4 h-4 text-accent" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-[#7A7A86]" />
+                )}
+              </button>
 
-              <div>
-                <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
-                  WEEKLY CALENDAR DAY (OPTIONAL)
-                </label>
-                <select
-                  value={scheduledWeekday !== undefined ? String(scheduledWeekday) : ''}
-                  onChange={(e) =>
-                    setScheduledWeekday(e.target.value === '' ? undefined : parseInt(e.target.value, 10))
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1A1A22] px-3.5 py-2.5 text-xs font-bold text-white focus:border-accent focus:outline-none"
-                >
-                  <option value="">Any Day (Unscheduled)</option>
-                  <option value="0">Every Sunday</option>
-                  <option value="1">Every Monday</option>
-                  <option value="2">Every Tuesday</option>
-                  <option value="3">Every Wednesday</option>
-                  <option value="4">Every Thursday</option>
-                  <option value="5">Every Friday</option>
-                  <option value="6">Every Saturday</option>
-                </select>
-              </div>
+              {showMoreOptions && (
+                <div className="border-t border-white/8 p-4 space-y-3">
+                  <div>
+                    <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
+                      SUBTITLE / FOCUS (OPTIONAL)
+                    </label>
+                    <input
+                      type="text"
+                      value={subtitle}
+                      onChange={(e) => setSubtitle(e.target.value)}
+                      placeholder="Auto-fills from your exercises if left blank"
+                      className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1A1A22] px-3.5 py-2.5 text-sm text-white placeholder:text-[#555562] focus:border-accent focus:outline-none"
+                    />
+                  </div>
 
-              <div>
-                <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
-                  SUBTITLE / FOCUS
-                </label>
-                <input
-                  type="text"
-                  value={subtitle}
-                  onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder="Chest, Shoulders & Triceps"
-                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1A1A22] px-3.5 py-2.5 text-sm text-white placeholder:text-[#555562] focus:border-accent focus:outline-none"
-                />
-              </div>
-
-              {otherRoutines.length > 0 && (
-                <div>
-                  <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-accent">
-                    <Repeat className="w-3 h-3" />
-                    SYNC / REPEAT WITH ANOTHER DAY (OPTIONAL)
-                  </label>
-                  <select
-                    value={linkWithId}
-                    onChange={(e) => handleCopyAndLinkFrom(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1A1A22] px-3 py-2.5 text-xs font-bold text-white focus:border-accent focus:outline-none"
-                  >
-                    <option value="">
-                      {linkedDayNames.length > 0
-                        ? `Currently synced with ${linkedDayNames.join(' & ')} (keep or choose on Save)`
-                        : 'Not linked — copy & sync with a day...'}
-                    </option>
-                    {otherRoutines.map((other) => {
-                      const dayNum = allRoutines.findIndex((r) => r.id === other.id) + 1;
-                      return (
-                        <option key={other.id} value={other.id}>
-                          Copy &amp; Sync with Day {dayNum} — {other.name}
+                  {otherRoutines.length > 0 && (
+                    <div>
+                      <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-accent">
+                        <Repeat className="w-3 h-3" />
+                        SYNC / REPEAT WITH ANOTHER DAY (OPTIONAL)
+                      </label>
+                      <select
+                        value={linkWithId}
+                        onChange={(e) => handleCopyAndLinkFrom(e.target.value)}
+                        className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#1A1A22] px-3 py-2.5 text-xs font-bold text-white focus:border-accent focus:outline-none"
+                      >
+                        <option value="">
+                          {linkedDayNames.length > 0
+                            ? `Currently synced with ${linkedDayNames.join(' & ')} (keep or choose on Save)`
+                            : 'Not linked — copy & sync with a day...'}
                         </option>
-                      );
-                    })}
-                  </select>
+                        {otherRoutines.map((other) => {
+                          const dayNum = allRoutines.findIndex((r) => r.id === other.id) + 1;
+                          return (
+                            <option key={other.id} value={other.id}>
+                              Copy &amp; Sync with Day {dayNum} — {other.name}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="pt-1">
+                    <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
+                      DAY TYPE / TAG
+                    </label>
+                    <div className="mt-1.5 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      {TAGS.map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setTag(t)}
+                          className={`rounded-lg py-2 text-[10px] font-extrabold uppercase tracking-wider transition-colors ${
+                            tag === t
+                              ? 'bg-accent text-accent-ink'
+                              : 'bg-white/5 text-[#8E8E98] hover:text-white'
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
-
-              <div className="pt-1">
-                <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
-                  INTENSITY TAG
-                </label>
-                <div className="mt-1.5 grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                  {TAGS.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setTag(t)}
-                      className={`rounded-lg py-2 text-[10px] font-extrabold uppercase tracking-wider transition-colors ${
-                        tag === t
-                          ? 'bg-accent text-accent-ink'
-                          : 'bg-white/5 text-[#8E8E98] hover:text-white'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
           </>
         ) : (
@@ -1146,6 +1182,9 @@ export function RoutineEditorModal({
         <ExercisePickerModal
           exercises={exercises}
           onSelect={addExercise}
+          onSelectMultiple={addMultipleExercises}
+          existingExerciseIds={items.map((it) => it.exerciseId)}
+          dayLabel={`DAY ${dayNumber}`}
           onCreateCustom={onCreateCustomExercise}
           onClose={() => setPickerOpen(false)}
         />

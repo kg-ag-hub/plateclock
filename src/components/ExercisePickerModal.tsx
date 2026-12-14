@@ -1,4 +1,4 @@
-import { Plus, Search, X } from 'lucide-react';
+import { Check, Plus, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { MUSCLE_SECTIONS } from '../data/catalog';
 import type { ExerciseDef, MuscleGroup, StickFigureKind } from '../types';
@@ -7,6 +7,9 @@ import { ExerciseStickFigure } from './ExerciseStickFigure';
 interface ExercisePickerModalProps {
   exercises: ExerciseDef[];
   onSelect: (exercise: ExerciseDef) => void;
+  onSelectMultiple?: (exercises: ExerciseDef[]) => void;
+  existingExerciseIds?: string[];
+  dayLabel?: string;
   onCreateCustom: (exercise: ExerciseDef) => void;
   onClose: () => void;
 }
@@ -32,9 +35,15 @@ function defaultFigureForMuscle(m: MuscleGroup): StickFigureKind {
 export function ExercisePickerModal({
   exercises,
   onSelect,
+  onSelectMultiple,
+  existingExerciseIds = [],
+  dayLabel,
   onCreateCustom,
   onClose,
 }: ExercisePickerModalProps) {
+  const isMulti = Boolean(onSelectMultiple);
+  const existingSet = useMemo(() => new Set(existingExerciseIds), [existingExerciseIds]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [muscleFilter, setMuscleFilter] = useState<MuscleGroup | 'ALL'>('ALL');
   const [showProAll, setShowProAll] = useState(false);
@@ -74,7 +83,30 @@ export function ExercisePickerModal({
       isCustom: true,
     };
     onCreateCustom(custom);
-    onSelect(custom);
+    if (isMulti) {
+      setSelectedIds((prev) => (prev.includes(custom.id) ? prev : [...prev, custom.id]));
+      setCreating(false);
+      setNewName('');
+    } else {
+      onSelect(custom);
+    }
+  };
+
+  const toggleMultiSelect = (ex: ExerciseDef) => {
+    setSelectedIds((prev) =>
+      prev.includes(ex.id) ? prev.filter((id) => id !== ex.id) : [...prev, ex.id]
+    );
+  };
+
+  const handleConfirmMulti = () => {
+    if (!onSelectMultiple || selectedIds.length === 0) return;
+    const byId = new Map(exercises.map((e) => [e.id, e]));
+    const picked = selectedIds
+      .map((id) => byId.get(id))
+      .filter((e): e is ExerciseDef => Boolean(e));
+    if (picked.length > 0) {
+      onSelectMultiple(picked);
+    }
   };
 
   return (
@@ -83,10 +115,10 @@ export function ExercisePickerModal({
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
-              EXERCISE CATALOG
+              {isMulti ? (dayLabel ? `${dayLabel} • TAP ALL MOVES YOU DO` : 'TAP ALL MOVES FOR THIS DAY') : 'EXERCISE CATALOG'}
             </p>
             <h2 className="font-display italic text-2xl font-black uppercase text-white">
-              PICK MOVEMENT
+              {isMulti ? 'PICK EXERCISES' : 'PICK MOVEMENT'}
             </h2>
           </div>
           <button
@@ -235,34 +267,84 @@ export function ExercisePickerModal({
                     </span>
                     <span className="text-[10px] text-[#6E6E78]">{sec.hint}</span>
                   </div>
-                  {items.map((ex) => (
-                    <button
-                      key={ex.id}
-                      type="button"
-                      onClick={() => onSelect(ex)}
-                      className="flex w-full items-center justify-between rounded-xl border border-white/5 bg-[#17171D] px-3.5 py-2.5 text-left hover:border-accent/50 active:scale-[0.99] transition-all"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0E0E13] border border-white/8">
-                          <ExerciseStickFigure kind={ex.figure} className="w-8 h-8" />
+                  {items.map((ex) => {
+                    const isSelected = isMulti && selectedIds.includes(ex.id);
+                    const alreadyIn = isMulti && existingSet.has(ex.id);
+                    return (
+                      <button
+                        key={ex.id}
+                        type="button"
+                        onClick={() => (isMulti ? toggleMultiSelect(ex) : onSelect(ex))}
+                        className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left active:scale-[0.99] transition-all ${
+                          isSelected
+                            ? 'border-accent bg-accent/14 shadow-accent-soft'
+                            : 'border-white/5 bg-[#17171D] hover:border-accent/50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0E0E13] border border-white/8">
+                            <ExerciseStickFigure kind={ex.figure} className="w-8 h-8" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="truncate text-sm font-bold text-white">{ex.name}</p>
+                              {alreadyIn && !isSelected && (
+                                <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-black uppercase text-[#9A9AA6]">
+                                  IN DAY
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] font-semibold text-[#8E8E98]">
+                              {ex.shortHint ?? ex.equipment}
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-bold text-white">{ex.name}</p>
-                          <p className="text-[11px] font-semibold text-[#8E8E98]">
-                            {ex.shortHint ?? ex.equipment}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
-                        <Plus className="w-4 h-4" />
-                      </span>
-                    </button>
-                  ))}
+                        {isMulti ? (
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                              isSelected
+                                ? 'border-accent bg-accent text-accent-ink'
+                                : 'border-white/15 bg-white/5 text-white/45'
+                            }`}
+                          >
+                            {isSelected ? <Check className="w-4 h-4 stroke-[3]" /> : <Plus className="w-4 h-4" />}
+                          </span>
+                        ) : (
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
+                            <Plus className="w-4 h-4" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               );
             })
           )}
         </div>
+
+        {isMulti && (
+          <div className="border-t border-white/10 bg-[#0E0E13] px-4 py-3 flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-white/15 bg-white/6 px-4 py-3 text-xs font-extrabold uppercase tracking-wider text-white/85 active:scale-95"
+            >
+              {selectedIds.length > 0 ? 'Cancel' : 'Back'}
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmMulti}
+              disabled={selectedIds.length === 0}
+              className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-accent py-3 font-display text-lg font-black uppercase tracking-wider text-accent-ink shadow-accent-soft disabled:opacity-35 active:scale-95"
+            >
+              <Check className="w-4 h-4 stroke-[3]" />
+              {selectedIds.length === 0
+                ? 'Tap Exercises Above'
+                : `Add ${selectedIds.length} ${selectedIds.length === 1 ? 'Exercise' : 'Exercises'} →`}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
