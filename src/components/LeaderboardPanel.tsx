@@ -35,12 +35,14 @@ type SortMode = 'XP' | 'WEEK' | 'VOLUME';
 interface LeaderboardPanelProps {
   unit: WeightUnit;
   isSignedIn: boolean;
+  isHiddenSelf?: boolean;
   onOpenAuth?: () => void;
 }
 
 export function LeaderboardPanel({
   unit,
   isSignedIn,
+  isHiddenSelf = false,
   onOpenAuth,
 }: LeaderboardPanelProps) {
   const [data, setData] = useState<LeaderboardResponse | null>(null);
@@ -138,6 +140,13 @@ export function LeaderboardPanel({
           <p className="mt-0.5 text-[9px] font-bold text-[#7A7A86]">logged</p>
         </div>
       </div>
+
+      {/* Opted-Out Self Notice */}
+      {isSignedIn && isHiddenSelf && (
+        <div className="rounded-2xl border border-white/12 bg-[#14141C] px-3.5 py-2.5 text-[11px] text-[#B4B4BE]">
+          Your account is currently <strong className="text-white">hidden</strong> from the Circuit Leaderboard. Turn <strong className="text-accent">Show on Circuit Leaderboard</strong> back on in Settings anytime to rejoin.
+        </div>
+      )}
 
       {/* Sort Mode Pills + Refresh */}
       <div className="flex flex-wrap items-center justify-between gap-2">

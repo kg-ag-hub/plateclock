@@ -215,6 +215,7 @@ export function AthleteProfileModal({
             <LeaderboardPanel
               unit={settings.unit}
               isSignedIn={Boolean(cloudUser)}
+              isHiddenSelf={Boolean(settings.hideFromLeaderboard)}
               onOpenAuth={() => {
                 onClose();
                 onOpenAuth();

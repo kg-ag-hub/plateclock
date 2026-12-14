@@ -218,8 +218,8 @@ export const onRequestGet = async (context: {
 
     if (weekWorkouts > 0) activeThisWeek += 1;
 
-    // Respect user opt-out privacy preference (still counted in totalRegisteredUsers!)
-    if (parsedSettings.hideFromLeaderboard && currentUser?.id !== u.id) {
+    // Respect user opt-out privacy preference completely (never shown in rankings, even to self)
+    if (parsedSettings.hideFromLeaderboard) {
       continue;
     }
 
