@@ -1177,6 +1177,7 @@ export function App() {
       activePlanId,
       savedPlans: snapshot,
     }));
+    setSetupWizardPreviewMode(false);
     setSetupWizardNewPlanMode(true);
     setSetupWizardOpen(true);
   };
@@ -1660,6 +1661,8 @@ export function App() {
               <HomeView
                 settings={settings}
                 routines={routines}
+                savedPlans={savedPlans}
+                activePlanId={activePlanId}
                 sessions={sessions}
                 profile={athleteProfile}
                 cloudUser={cloudUser}
@@ -1667,6 +1670,7 @@ export function App() {
                 canInstallNative={Boolean(installPromptEvent)}
                 isInstalledApp={isInstalledApp}
                 onInstallApp={handleInstallApp}
+                onSelectPlan={handleSelectPlan}
                 onOpenAuth={(mode) => openAuthModal(mode)}
                 onOpenDisclosure={() => setDisclosureOpen(true)}
                 onOpenProfile={() => openProfileModal('FIGHTER')}
@@ -1713,6 +1717,7 @@ export function App() {
               onRenameActivePlan={handleRenameActivePlan}
               onDeletePlan={handleDeletePlan}
               onCreateRoutine={() => setEditingRoutine(null)}
+              onStartRoutine={requestStartRoutine}
               onEditRoutine={(r) => setEditingRoutine(r)}
               onChangeRoutineWeekday={handleChangeRoutineWeekday}
               onDuplicateRoutine={handleDuplicateRoutine}

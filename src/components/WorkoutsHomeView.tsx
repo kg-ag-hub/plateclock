@@ -8,6 +8,7 @@ import {
   FolderPlus,
   Layers,
   Pencil,
+  Play,
   Plus,
   Repeat,
   SlidersHorizontal,
@@ -49,6 +50,7 @@ interface WorkoutsHomeViewProps {
   onRenameActivePlan: (newName: string) => void;
   onDeletePlan: (planId: string) => void;
   onCreateRoutine: () => void;
+  onStartRoutine: (routine: WorkoutRoutine) => void;
   onEditRoutine: (routine: WorkoutRoutine) => void;
   onChangeRoutineWeekday: (routineId: string, weekday: number | undefined) => void;
   onDuplicateRoutine: (routine: WorkoutRoutine) => void;
@@ -74,6 +76,7 @@ export function WorkoutsHomeView({
   onRenameActivePlan,
   onDeletePlan,
   onCreateRoutine,
+  onStartRoutine,
   onEditRoutine,
   onChangeRoutineWeekday,
   onDuplicateRoutine,
@@ -701,14 +704,24 @@ export function WorkoutsHomeView({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onEditRoutine(routine)}
-                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-accent/40 bg-accent/12 py-3 font-display text-xl font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-[0.98] transition-colors"
-                  >
-                    <Pencil className="w-4 h-4" />
-                    UPDATE DAY
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onEditRoutine(routine)}
+                      className="flex items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-white/6 py-3 font-display text-lg font-black uppercase tracking-wider text-white hover:border-accent/50 hover:text-accent active:scale-[0.98] transition-colors"
+                    >
+                      <Pencil className="w-4 h-4" />
+                      EDIT
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onStartRoutine(routine)}
+                      className="flex items-center justify-center gap-1.5 rounded-2xl bg-accent py-3 font-display text-lg font-black uppercase tracking-wider text-accent-ink shadow-accent-soft hover:brightness-110 active:scale-[0.98] transition-all"
+                    >
+                      <Play className="w-4 h-4 fill-current" />
+                      {routine.tag === 'GROUP CLASS' ? 'LOG CLASS' : 'START'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </article>

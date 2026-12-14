@@ -28,13 +28,15 @@ import {
 import type { CloudUser } from '../lib/cloudSync';
 import type { AthleteProfile } from '../lib/progression';
 import { getStartOfCurrentWeekMs, isSameLocalDay, WEEKDAY_SHORT } from '../lib/week';
-import type { AppSettings, WorkoutRoutine, WorkoutSession } from '../types';
+import type { AppSettings, WorkoutPlanProfile, WorkoutRoutine, WorkoutSession } from '../types';
 import type { AuthMode } from './AuthModal';
 import { formatClock } from './RestTimerDock';
 
 interface HomeViewProps {
   settings: AppSettings;
   routines: WorkoutRoutine[];
+  savedPlans: WorkoutPlanProfile[];
+  activePlanId: string;
   sessions: WorkoutSession[];
   profile: AthleteProfile;
   cloudUser: CloudUser | null;
@@ -42,6 +44,7 @@ interface HomeViewProps {
   canInstallNative: boolean;
   isInstalledApp: boolean;
   onInstallApp: () => Promise<boolean>;
+  onSelectPlan: (planId: string) => void;
   onOpenAuth: (mode: AuthMode) => void;
   onOpenDisclosure: () => void;
   onOpenProfile: () => void;
@@ -62,6 +65,8 @@ interface HomeViewProps {
 export function HomeView({
   settings,
   routines,
+  savedPlans,
+  activePlanId,
   sessions,
   profile,
   cloudUser,
@@ -69,6 +74,7 @@ export function HomeView({
   canInstallNative,
   isInstalledApp,
   onInstallApp,
+  onSelectPlan,
   onOpenAuth,
   onOpenDisclosure,
   onOpenProfile,
@@ -429,6 +435,38 @@ export function HomeView({
                   Log Class
                 </button>
               </div>
+
+              {/* Multi-Plan Switcher (appears automatically whenever 2+ plans are saved!) */}
+              {savedPlans.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  {savedPlans.map((plan) => {
+                    const isActive = plan.id === activePlanId;
+                    return (
+                      <button
+                        key={plan.id}
+                        type="button"
+                        onClick={() => {
+                          if (!isActive) onSelectPlan(plan.id);
+                        }}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 ${
+                          isActive
+                            ? 'border-accent bg-accent text-accent-ink shadow-accent-soft'
+                            : 'border-white/10 bg-[#0D0D12] text-[#A1A1AA] hover:border-white/25 hover:text-white'
+                        }`}
+                      >
+                        <span className="truncate max-w-[160px]">{plan.name}</span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono-num text-[9px] font-extrabold ${
+                            isActive ? 'bg-black/20 text-accent-ink' : 'bg-white/8 text-[#8E8E98]'
+                          }`}
+                        >
+                          {plan.routines.length}d
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="space-y-2">
                 {routines.map((rt, idx) => {
