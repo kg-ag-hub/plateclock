@@ -2073,7 +2073,7 @@ export function App() {
             isSignedIn={Boolean(cloudUser)}
             onSkipPlan={handleSkipPlanSetup}
             initialPlanName={
-              setupWizardNewPlanMode
+              setupWizardNewPlanMode || routines.length > 0
                 ? `PLAN ${savedPlans.length + 1}`
                 : settings.planName ?? 'MY WORKOUT PLAN'
             }
@@ -2120,17 +2120,23 @@ export function App() {
               let nextActivePlanId = activePlanId;
               let nextSavedPlans: WorkoutPlanProfile[];
 
-              if (setupWizardNewPlanMode) {
+              const shouldCreateSeparatePlan =
+                setupWizardNewPlanMode || routines.length > 0;
+
+              if (shouldCreateSeparatePlan) {
+                const preservedExisting = savedPlans.map((p) =>
+                  p.id === activePlanId ? { ...p, routines, updatedAt: nowIso } : p
+                );
                 nextActivePlanId = `plan-${Date.now().toString(36)}`;
                 const newPlan: WorkoutPlanProfile = {
                   id: nextActivePlanId,
-                  name: planName || `PLAN ${savedPlans.length + 1}`,
+                  name: planName || `PLAN ${preservedExisting.length + 1}`,
                   location,
                   weeklyGoalDays,
                   routines: newRoutines,
                   updatedAt: nowIso,
                 };
-                nextSavedPlans = [...savedPlans, newPlan];
+                nextSavedPlans = [...preservedExisting, newPlan];
               } else {
                 nextSavedPlans = savedPlans.map((p) =>
                   p.id === activePlanId
