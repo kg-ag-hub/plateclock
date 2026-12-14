@@ -622,8 +622,8 @@ export function SetupWizardModal({
 
               {Array.from({ length: weeklyDays }, (_, idx) => {
                 const slot = daySlots[idx];
-                const tilesForDay =
-                  idx === 0 ? DAY_TILES.filter((t) => t.id !== 'repeat') : DAY_TILES;
+                const primaryTiles = DAY_TILES.filter((t) => t.id !== 'repeat');
+                const isRepeat = slot.category === 'repeat' && idx > 0;
 
                 return (
                   <div
@@ -653,67 +653,60 @@ export function SetupWizardModal({
                       </select>
                     </div>
 
-                    <div
-                      className={`grid gap-2 ${
-                        idx === 0 ? 'grid-cols-3' : 'grid-cols-2'
-                      }`}
-                    >
-                      {tilesForDay.map((tile) => {
+                    {/* Uniform 3-Tile Row on EVERY Day (Weights | Class | Outdoor) */}
+                    <div className="grid grid-cols-3 gap-2">
+                      {primaryTiles.map((tile) => {
                         const Icon = tile.icon;
-                        const active = slot.category === tile.id;
+                        const active = !isRepeat && slot.category === tile.id;
+                        const shortLabel =
+                          tile.id === 'weights'
+                            ? 'Weights'
+                            : tile.id === 'class'
+                            ? 'Class'
+                            : 'Outdoor';
                         return (
                           <button
                             key={tile.id}
                             type="button"
-                            onClick={() =>
-                              updateSlot(idx, {
-                                category: tile.id,
-                                repeatOfIndex:
-                                  tile.id === 'repeat'
-                                    ? Math.min(idx - 1, Math.max(0, slot.repeatOfIndex))
-                                    : slot.repeatOfIndex,
-                              })
-                            }
-                            className={`flex items-center gap-2 rounded-2xl border px-2.5 py-2.5 text-left transition-all active:scale-95 ${
+                            onClick={() => updateSlot(idx, { category: tile.id })}
+                            className={`flex flex-col items-center justify-center gap-1 rounded-2xl border py-3 px-2 text-center transition-all active:scale-95 ${
                               active
                                 ? `${tile.accentBorder} ${tile.accentBg} ${tile.accentText}`
-                                : 'border-white/8 bg-[#0C0C11] text-white/80 hover:border-white/25'
+                                : 'border-white/8 bg-[#0C0C11] text-white/75 hover:border-white/25 hover:text-white'
                             }`}
                           >
                             <Icon className="w-4 h-4 shrink-0 stroke-[2.3]" />
-                            <div className="min-w-0">
-                              <p className="truncate text-[11px] font-black uppercase leading-tight">
-                                {tile.label}
-                              </p>
-                              <p
-                                className={`truncate text-[9px] font-semibold leading-tight mt-0.5 ${
-                                  active ? 'opacity-85' : 'text-[#7A7A86]'
-                                }`}
-                              >
-                                {tile.sub}
-                              </p>
-                            </div>
+                            <span className="text-[11px] font-black uppercase tracking-wider leading-none">
+                              {shortLabel}
+                            </span>
                           </button>
                         );
                       })}
                     </div>
 
-                    {slot.category === 'repeat' && idx > 0 && (
+                    {/* Uniform Compact Repeat Strip on Day 2+ */}
+                    {idx > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E8E98]">
-                          Repeat:
+                        <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#7A7A86]">
+                          <Repeat className="w-3 h-3" />
+                          Or repeat:
                         </span>
                         {Array.from({ length: idx }, (_, earlierIdx) => {
-                          const isRef = slot.repeatOfIndex === earlierIdx;
+                          const isRef = isRepeat && slot.repeatOfIndex === earlierIdx;
                           return (
                             <button
                               key={earlierIdx}
                               type="button"
-                              onClick={() => updateSlot(idx, { repeatOfIndex: earlierIdx })}
-                              className={`rounded-lg px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition ${
+                              onClick={() =>
+                                updateSlot(idx, {
+                                  category: 'repeat',
+                                  repeatOfIndex: earlierIdx,
+                                })
+                              }
+                              className={`rounded-lg px-2.5 py-1 text-[10px] font-black uppercase tracking-wider transition active:scale-95 ${
                                 isRef
-                                  ? 'bg-accent text-accent-ink'
-                                  : 'border border-white/10 bg-[#0B0B10] text-white/75 hover:text-white'
+                                  ? 'bg-accent text-accent-ink shadow-accent-soft'
+                                  : 'border border-white/10 bg-[#0B0B10] text-[#9A9AA6] hover:border-white/25 hover:text-white'
                               }`}
                             >
                               Day {earlierIdx + 1}
@@ -726,19 +719,32 @@ export function SetupWizardModal({
                 );
               })}
 
-              {/* Opt-In Starter Moves Toggle (OFF by default — zero unwanted junk!) */}
-              <label className="flex items-start gap-2.5 rounded-2xl border border-white/8 bg-[#121218] p-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={fillStarterMoves}
-                  onChange={(e) => setFillStarterMoves(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-[#FFB800] rounded"
-                />
-                <span className="text-[11px] text-[#B4B4BE] leading-snug">
-                  <strong className="text-white">Suggest starter exercises</strong> for my Weights days{' '}
-                  <span className="text-[#7A7A86]">(leave unchecked to start blank and add your own)</span>
+              {/* Clean Studio Toggle Switch for Optional Starter Moves (OFF by default) */}
+              <button
+                type="button"
+                onClick={() => setFillStarterMoves((v) => !v)}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#14141B] px-4 py-3 text-left transition hover:border-white/20"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-white">
+                    Suggest starter exercises
+                  </p>
+                  <p className="text-[10px] text-[#8E8E98]">
+                    Off = start Weights days blank so you add only your own
+                  </p>
+                </div>
+                <span
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                    fillStarterMoves ? 'bg-accent' : 'bg-white/15'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-[#09090B] transition-transform ${
+                      fillStarterMoves ? 'left-5' : 'left-0.5'
+                    }`}
+                  />
                 </span>
-              </label>
+              </button>
             </div>
           )}
         </div>
