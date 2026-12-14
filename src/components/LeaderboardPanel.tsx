@@ -1,4 +1,4 @@
-import { Crown, Dumbbell, Flame, RefreshCw, Trophy, Users, Zap } from 'lucide-react';
+import { Crown, Dumbbell, EyeOff, Flame, RefreshCw, Trophy, Users, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AvatarGender, WeightUnit } from '../types';
 import { AthleteAvatar } from './AthleteAvatar';
@@ -143,8 +143,11 @@ export function LeaderboardPanel({
 
       {/* Opted-Out Self Notice */}
       {isSignedIn && isHiddenSelf && (
-        <div className="rounded-2xl border border-white/12 bg-[#14141C] px-3.5 py-2.5 text-[11px] text-[#B4B4BE]">
-          Your account is currently <strong className="text-white">hidden</strong> from the Circuit Leaderboard. Turn <strong className="text-accent">Show on Circuit Leaderboard</strong> back on in Settings anytime to rejoin.
+        <div className="flex items-center gap-2 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2.5 text-[11px] text-amber-100">
+          <EyeOff className="w-4 h-4 shrink-0 text-amber-300" />
+          <span>
+            <strong className="text-white">Private Mode:</strong> Only you can see your row below — you&apos;re hidden from all other athletes.
+          </span>
         </div>
       )}
 
@@ -274,8 +277,9 @@ export function LeaderboardPanel({
                         </span>
                       )}
                       {entry.hiddenFromPublic && (
-                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[8px] font-bold uppercase text-[#9A9AA6]">
-                          PRIVATE
+                        <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 border border-amber-400/35 px-1.5 py-0.5 text-[8px] font-black uppercase text-amber-200">
+                          <EyeOff className="w-2.5 h-2.5" />
+                          HIDDEN
                         </span>
                       )}
                     </div>
