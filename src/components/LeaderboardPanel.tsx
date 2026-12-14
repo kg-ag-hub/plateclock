@@ -268,18 +268,18 @@ export function LeaderboardPanel({
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
+                      {entry.hiddenFromPublic && (
+                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[8px] font-black uppercase text-amber-200">
+                          <EyeOff className="w-2.5 h-2.5" />
+                          HIDDEN
+                        </span>
+                      )}
                       <span className="truncate text-xs font-black text-white">
                         @{entry.username}
                       </span>
                       {entry.isCurrentUser && (
-                        <span className="rounded bg-accent px-1.5 py-0.5 text-[8px] font-black uppercase text-accent-ink">
+                        <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[8px] font-black uppercase text-accent-ink">
                           YOU
-                        </span>
-                      )}
-                      {entry.hiddenFromPublic && (
-                        <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 border border-amber-400/35 px-1.5 py-0.5 text-[8px] font-black uppercase text-amber-200">
-                          <EyeOff className="w-2.5 h-2.5" />
-                          HIDDEN
                         </span>
                       )}
                     </div>
