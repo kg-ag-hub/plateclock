@@ -48,7 +48,7 @@ interface HomeViewProps {
   onOpenDisclosure: () => void;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
-  onOpenSetupWizard: () => void;
+  onCreateNewPlan: () => void;
   onSkipPlan: () => void;
   onStartQuickWorkout: () => void;
   onApplyStarterTemplate: (template: StarterPlanTemplate) => void;
@@ -80,7 +80,7 @@ export function HomeView({
   onOpenDisclosure,
   onOpenProfile,
   onOpenSettings: _onOpenSettings,
-  onOpenSetupWizard,
+  onCreateNewPlan,
   onSkipPlan,
   onStartQuickWorkout,
   onApplyStarterTemplate,
@@ -343,16 +343,16 @@ export function HomeView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={onOpenSetupWizard}
+              onClick={onCreateNewPlan}
               className="flex flex-col justify-between rounded-2xl bg-accent p-5 text-left text-accent-ink shadow-accent-soft active:scale-[0.98] transition-all space-y-2"
             >
               <SlidersHorizontal className="w-6 h-6 stroke-[2.5]" />
               <div>
                 <h3 className="font-display italic text-2xl font-black uppercase leading-none">
-                  YES — SET UP MY PLAN →
+                  CREATE A PLAN →
                 </h3>
                 <p className="mt-1 text-xs font-bold opacity-85">
-                  Pick how many days &amp; choose Weights, Class, or Outdoor
+                  Name your plan, pick your days &amp; add your own exercises
                 </p>
               </div>
             </button>
@@ -466,10 +466,10 @@ export function HomeView({
                 <span className="text-[#8E8E98]">Want a repeatable weekly schedule?</span>
                 <button
                   type="button"
-                  onClick={onOpenSetupWizard}
+                  onClick={onCreateNewPlan}
                   className="font-black uppercase text-accent hover:underline"
                 >
-                  Build a Plan →
+                  Create a Plan →
                 </button>
               </div>
             </div>

@@ -432,7 +432,7 @@ export function SetupWizardModal({
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-accent">
               {step === 0
                 ? 'WELCOME TO PLATECLOCK'
-                : `STEP ${step} OF 2 • QUICK PLAN`}
+                : `CREATE A PLAN • STEP ${step} OF 2`}
             </p>
             <h2 className="font-display italic text-2xl font-black uppercase leading-none text-white">
               {step === 0

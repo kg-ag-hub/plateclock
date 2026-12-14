@@ -379,7 +379,7 @@ function buildPlanAssessmentMessage(
   const who = settings.displayName?.trim();
   const level: ExperienceLevel = levelOverride ?? settings.experienceLevel ?? 'consistent';
   if (routines.length === 0) {
-    return `${who ? `${who}, build` : 'Build'} your week in the Setup Wizard on PLAN, then hit "Assess Plan" for your Go Hard Score!`;
+    return `${who ? `${who}, create` : 'Create'} a plan on the PLAN tab, then hit "Assess Plan" for your Go Hard Score!`;
   }
 
   const a = analyzePlan(routines, exMap, settings);

@@ -253,37 +253,55 @@ export function ExercisePickerModal({
                           onClick={() => (isMulti ? toggleMultiSelect(ex) : onSelect(ex))}
                           className={`relative flex flex-col items-center rounded-2xl border p-2.5 text-center active:scale-[0.98] transition-all ${
                             isSelected
-                              ? 'border-accent bg-accent/14 shadow-accent-soft'
-                              : 'border-white/8 bg-[#17171D] hover:border-accent/50'
+                              ? 'border-white bg-accent text-accent-ink shadow-accent-soft'
+                              : 'border-accent/25 bg-[#151410] hover:border-accent/70'
                           }`}
                         >
                           {/* Top-left IN DAY badge */}
                           {alreadyIn && !isSelected && (
-                            <span className="absolute left-2 top-2 rounded bg-white/12 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-[#B4BDCB]">
+                            <span className="absolute left-3 top-3 z-10 rounded bg-black/75 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider text-accent">
                               IN DAY
                             </span>
                           )}
 
                           {/* Top-right selection number / + badge */}
                           <span
-                            className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-lg border font-mono-num text-[11px] font-black transition-colors ${
+                            className={`absolute right-3 top-3 z-10 flex h-6 w-6 items-center justify-center rounded-lg border font-mono-num text-[11px] font-black transition-colors ${
                               isSelected
-                                ? 'border-accent bg-accent text-accent-ink shadow-accent-soft'
-                                : 'border-white/12 bg-[#0E0E13]/85 text-white/45'
+                                ? 'border-black/25 bg-[#09090B] text-accent shadow-sm'
+                                : 'border-black/20 bg-[#09090B]/80 text-accent'
                             }`}
                           >
-                            {isSelected ? selIdx + 1 : <Plus className="w-3.5 h-3.5" />}
+                            {isSelected ? selIdx + 1 : <Plus className="w-3.5 h-3.5 stroke-[2.8]" />}
                           </span>
 
-                          {/* BIG Visual Stick-Figure Icon */}
-                          <div className="flex h-20 w-full items-center justify-center rounded-xl bg-[#0D0D12] border border-white/6 mb-2">
-                            <ExerciseStickFigure kind={ex.figure} className="w-16 h-16" />
+                          {/* BIG Vibrant Studio-Accent Gold Icon Tile (inverted dark silhouette!) */}
+                          <div
+                            className={`flex h-20 w-full items-center justify-center rounded-xl mb-2 transition-colors ${
+                              isSelected
+                                ? 'bg-black/15 border border-black/15'
+                                : 'bg-accent shadow-accent-soft'
+                            }`}
+                          >
+                            <ExerciseStickFigure
+                              kind={ex.figure}
+                              active={true}
+                              className="w-16 h-16"
+                            />
                           </div>
 
-                          <p className="w-full text-xs font-extrabold leading-tight text-white line-clamp-2">
+                          <p
+                            className={`w-full text-xs font-black leading-tight line-clamp-2 ${
+                              isSelected ? 'text-accent-ink' : 'text-white'
+                            }`}
+                          >
                             {ex.name}
                           </p>
-                          <p className="mt-0.5 w-full truncate text-[10px] font-semibold text-[#8E8E98]">
+                          <p
+                            className={`mt-0.5 w-full truncate text-[10px] font-bold ${
+                              isSelected ? 'text-accent-ink/75' : 'text-[#9A9AA6]'
+                            }`}
+                          >
                             {ex.shortHint ?? ex.equipment}
                           </p>
                         </button>

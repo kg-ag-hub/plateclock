@@ -11,7 +11,6 @@ import {
   Play,
   Plus,
   Repeat,
-  SlidersHorizontal,
   Sparkles,
   Timer,
   Trash2,
@@ -57,7 +56,6 @@ interface WorkoutsHomeViewProps {
   onDeleteRoutine: (routineId: string) => void;
   onExportBackup: () => void;
   onOpenSettings: () => void;
-  onOpenSetupWizard: () => void;
   onAssessWorkout: () => void;
   onOpenPlateCalc: () => void;
   onSyncMatchingDays: (pairs: Array<{ sourceId: string; targetId: string }>) => void;
@@ -83,7 +81,6 @@ export function WorkoutsHomeView({
   onDeleteRoutine,
   onExportBackup,
   onOpenSettings: _onOpenSettings,
-  onOpenSetupWizard,
   onAssessWorkout,
   onOpenPlateCalc,
   onSyncMatchingDays,
@@ -228,15 +225,6 @@ export function WorkoutsHomeView({
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>Assess Plan</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSetupWizard}
-            className="flex items-center gap-1.5 rounded-xl border border-accent/35 bg-accent/10 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-accent hover:bg-accent/20 active:scale-95"
-            title="Edit your full Workout Plan in Setup Wizard"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Wizard</span>
           </button>
           <button
             type="button"
@@ -437,11 +425,11 @@ export function WorkoutsHomeView({
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             <button
               type="button"
-              onClick={onOpenSetupWizard}
+              onClick={onCreateNewPlan}
               className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2.5 text-xs font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              Quick 2-Step Setup
+              <FolderPlus className="w-3.5 h-3.5" />
+              Create a Plan
             </button>
             <button
               type="button"

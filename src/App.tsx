@@ -163,10 +163,7 @@ export function App() {
     initialBarId?: string;
     onApply?: (weight: number) => void;
   }>({ open: false });
-  const [setupWizardOpen, setSetupWizardOpen] = useState(false);
-  const [setupWizardNewPlanMode, setSetupWizardNewPlanMode] = useState(false);
-  const [setupWizardPreviewMode, setSetupWizardPreviewMode] = useState(false);
-  const [setupWizardStartAtWelcome, setSetupWizardStartAtWelcome] = useState(false);
+  const [createPlanModalOpen, setCreatePlanModalOpen] = useState(false);
   const [completedSummary, setCompletedSummary] = useState<{
     session: WorkoutSession;
     debrief: SessionDebrief;
@@ -292,7 +289,7 @@ export function App() {
             setupCompleted: true,
             setupVersion: 3,
           }));
-          setSetupWizardOpen(false);
+          setCreatePlanModalOpen(false);
         }
         // Merge cloud & local sessions (respecting any cross-device historyClearedAt XP reset & filtering out preview demo logs!)
         const cloudClearedMs = cloud.settings?.historyClearedAt
@@ -1180,9 +1177,7 @@ export function App() {
       activePlanId,
       savedPlans: snapshot,
     }));
-    setSetupWizardPreviewMode(false);
-    setSetupWizardNewPlanMode(true);
-    setSetupWizardOpen(true);
+    setCreatePlanModalOpen(true);
   };
 
   const handleRenameActivePlan = (newName: string) => {
@@ -1384,11 +1379,8 @@ export function App() {
     setRestTimer(INITIAL_REST_TIMER);
     setCompletedSummary(null);
     setSettingsOpen(false);
+    setCreatePlanModalOpen(false);
     setTab('WORKOUT');
-    setSetupWizardPreviewMode(false);
-    setSetupWizardNewPlanMode(false);
-    setSetupWizardStartAtWelcome(true);
-    setSetupWizardOpen(true);
   };
 
   const handleFactoryReset = () => {
@@ -1401,11 +1393,8 @@ export function App() {
     setRestTimer(INITIAL_REST_TIMER);
     setCompletedSummary(null);
     setSettingsOpen(false);
+    setCreatePlanModalOpen(false);
     setTab('WORKOUT');
-    setSetupWizardPreviewMode(false);
-    setSetupWizardNewPlanMode(false);
-    setSetupWizardStartAtWelcome(true);
-    setSetupWizardOpen(true);
   };
 
   const handleStartQuickWorkout = () => {
@@ -1427,10 +1416,7 @@ export function App() {
       setupCompleted: true,
       setupVersion: 4,
     }));
-    setSetupWizardOpen(false);
-    setSetupWizardPreviewMode(false);
-    setSetupWizardNewPlanMode(false);
-    setSetupWizardStartAtWelcome(false);
+    setCreatePlanModalOpen(false);
     setTab('WORKOUT');
   };
 
@@ -1768,12 +1754,7 @@ export function App() {
                 onOpenDisclosure={() => setDisclosureOpen(true)}
                 onOpenProfile={() => openProfileModal('FIGHTER')}
                 onOpenSettings={() => setSettingsOpen(true)}
-                onOpenSetupWizard={() => {
-                  setSetupWizardPreviewMode(false);
-                  setSetupWizardNewPlanMode(false);
-                  setSetupWizardStartAtWelcome(false);
-                  setSetupWizardOpen(true);
-                }}
+                onCreateNewPlan={handleCreateNewPlan}
                 onSkipPlan={handleSkipPlanSetup}
                 onStartQuickWorkout={handleStartQuickWorkout}
                 onApplyStarterTemplate={handleApplyStarterTemplate}
@@ -1822,12 +1803,6 @@ export function App() {
               }
               onExportBackup={handleExportBackup}
               onOpenSettings={() => setSettingsOpen(true)}
-              onOpenSetupWizard={() => {
-                setSetupWizardPreviewMode(false);
-                setSetupWizardNewPlanMode(false);
-                setSetupWizardStartAtWelcome(false);
-                setSetupWizardOpen(true);
-              }}
               onAssessWorkout={() => {
                 setPendingCoachAssess(true);
                 setTab('COACH');
@@ -2004,18 +1979,6 @@ export function App() {
             onResetXpKeepPlan={handleResetXpKeepPlan}
             onResetPlanKeepHistory={handleResetPlanKeepHistory}
             onFactoryReset={handleFactoryReset}
-            onLaunchSetupWizard={() => {
-              setSetupWizardPreviewMode(false);
-              setSetupWizardNewPlanMode(false);
-              setSetupWizardStartAtWelcome(false);
-              setSetupWizardOpen(true);
-            }}
-            onPreviewSetupWizard={() => {
-              setSetupWizardNewPlanMode(false);
-              setSetupWizardPreviewMode(true);
-              setSetupWizardStartAtWelcome(true);
-              setSetupWizardOpen(true);
-            }}
             onClose={() => setSettingsOpen(false)}
           />
         )}
@@ -2063,25 +2026,23 @@ export function App() {
           <PrivacyDisclosureModal onClose={() => setDisclosureOpen(false)} />
         )}
 
-        {setupWizardOpen && (
+        {createPlanModalOpen && (
           <SetupWizardModal
             exercises={allExercises}
             existingRoutines={routines}
-            isNewPlanMode={setupWizardNewPlanMode}
-            isPreviewMode={setupWizardPreviewMode}
-            startAtWelcome={setupWizardStartAtWelcome}
+            isNewPlanMode={true}
+            isPreviewMode={false}
+            startAtWelcome={false}
             isSignedIn={Boolean(cloudUser)}
             onSkipPlan={handleSkipPlanSetup}
             initialPlanName={
-              setupWizardNewPlanMode || routines.length > 0
-                ? `PLAN ${savedPlans.length + 1}`
-                : settings.planName ?? 'MY WORKOUT PLAN'
+              routines.length > 0 ? `PLAN ${savedPlans.length + 1}` : 'MY WORKOUT PLAN'
             }
             initialEmail={settings.email ?? ''}
             initialDisplayName={settings.displayName ?? ''}
             initialUserId={settings.userId ?? ''}
-            initialLocation={setupWizardNewPlanMode ? 'gym' : settings.workoutLocation}
-            initialWeeklyDays={setupWizardNewPlanMode ? 4 : settings.weeklyGoalDays}
+            initialLocation={settings.workoutLocation}
+            initialWeeklyDays={3}
             initialBodyWeight={settings.bodyWeight}
             initialHeightFeet={settings.heightFeet ?? 5}
             initialHeightInches={settings.heightInches ?? 10}
@@ -2102,92 +2063,48 @@ export function App() {
             onOpenCloudSignIn={!cloudUser ? () => openAuthModal('signin') : undefined}
             onComplete={({
               planName,
-              email,
-              displayName,
-              userId,
               location,
               weeklyGoalDays,
-              bodyWeight,
-              heightFeet,
-              heightInches,
-              heightCm,
-              gender,
-              accentTheme,
-              unit,
               routines: newRoutines,
             }) => {
               const nowIso = new Date().toISOString();
-              let nextActivePlanId = activePlanId;
-              let nextSavedPlans: WorkoutPlanProfile[];
-
-              const shouldCreateSeparatePlan =
-                setupWizardNewPlanMode || routines.length > 0;
-
-              if (shouldCreateSeparatePlan) {
-                const preservedExisting = savedPlans.map((p) =>
-                  p.id === activePlanId ? { ...p, routines, updatedAt: nowIso } : p
-                );
-                nextActivePlanId = `plan-${Date.now().toString(36)}`;
-                const newPlan: WorkoutPlanProfile = {
-                  id: nextActivePlanId,
-                  name: planName || `PLAN ${preservedExisting.length + 1}`,
-                  location,
-                  weeklyGoalDays,
-                  routines: newRoutines,
-                  updatedAt: nowIso,
-                };
-                nextSavedPlans = [...preservedExisting, newPlan];
-              } else {
-                nextSavedPlans = savedPlans.map((p) =>
-                  p.id === activePlanId
-                    ? {
-                        ...p,
-                        name: planName || p.name,
-                        location,
-                        weeklyGoalDays,
-                        routines: newRoutines,
-                        updatedAt: nowIso,
-                      }
-                    : p
-                );
-              }
+              const existingNonEmpty = savedPlans
+                .map((p) => (p.id === activePlanId ? { ...p, routines, updatedAt: nowIso } : p))
+                .filter((p) => p.routines.length > 0);
+              const nextActivePlanId =
+                existingNonEmpty.length === 0 ? 'plan-primary' : `plan-${Date.now().toString(36)}`;
+              const finalName =
+                planName.trim() ||
+                (existingNonEmpty.length === 0
+                  ? 'MY WORKOUT PLAN'
+                  : `PLAN ${existingNonEmpty.length + 1}`);
+              const newPlan: WorkoutPlanProfile = {
+                id: nextActivePlanId,
+                name: finalName,
+                location,
+                weeklyGoalDays,
+                routines: newRoutines,
+                updatedAt: nowIso,
+              };
+              const nextSavedPlans = [...existingNonEmpty, newPlan];
 
               setSettings((prev) => ({
                 ...prev,
                 setupCompleted: true,
-                setupVersion: 3,
-                planName,
+                setupVersion: 4,
+                planName: finalName,
                 activePlanId: nextActivePlanId,
                 savedPlans: nextSavedPlans,
-                email,
-                displayName,
-                userId,
                 workoutLocation: location,
                 weeklyGoalDays,
-                bodyWeight,
-                heightFeet,
-                heightInches,
-                heightCm,
-                gender,
-                accentTheme,
-                unit,
               }));
               setRoutines(newRoutines);
               setActiveWorkout(null);
-              setSetupWizardNewPlanMode(false);
-              setSetupWizardPreviewMode(false);
-              setSetupWizardStartAtWelcome(false);
-              setSetupWizardOpen(false);
+              setCreatePlanModalOpen(false);
               setTab('PLAN');
             }}
             onClose={() => {
-              if (!setupWizardPreviewMode) {
-                setSettings((prev) => ({ ...prev, setupCompleted: true, setupVersion: 4 }));
-              }
-              setSetupWizardNewPlanMode(false);
-              setSetupWizardPreviewMode(false);
-              setSetupWizardStartAtWelcome(false);
-              setSetupWizardOpen(false);
+              setCreatePlanModalOpen(false);
             }}
           />
         )}

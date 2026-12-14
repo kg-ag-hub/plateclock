@@ -1,4 +1,4 @@
-import { AlertTriangle, Camera, Check, CheckCircle2, Cloud, Database, Dices, Download, Eye, KeyRound, LogIn, LogOut, Megaphone, Palette, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Smartphone, Upload, User, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, CheckCircle2, Cloud, Database, Dices, Download, KeyRound, LogIn, LogOut, Megaphone, Palette, RefreshCw, RotateCcw, ShieldCheck, Smartphone, Upload, User, UserPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CloudUser } from '../lib/cloudSync';
 import { ACCENT_THEMES } from '../lib/theme';
@@ -29,8 +29,6 @@ interface SettingsModalProps {
   onResetXpKeepPlan: () => void;
   onResetPlanKeepHistory: () => void;
   onFactoryReset: () => void;
-  onLaunchSetupWizard: () => void;
-  onPreviewSetupWizard: () => void;
   onClose: () => void;
 }
 
@@ -57,8 +55,6 @@ export function SettingsModal({
   onResetXpKeepPlan,
   onResetPlanKeepHistory,
   onFactoryReset,
-  onLaunchSetupWizard,
-  onPreviewSetupWizard,
   onClose,
 }: SettingsModalProps) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -376,53 +372,6 @@ export function SettingsModal({
               )}
             </div>
           )}
-
-          {/* Quick Re-Run Setup Wizard + Safe Preview Mode */}
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onLaunchSetupWizard();
-              }}
-              className="flex w-full items-center justify-between rounded-2xl border border-accent/45 bg-accent/10 px-4 py-3.5 text-left active:scale-[0.99]"
-            >
-              <div className="flex items-center gap-3">
-                <SlidersHorizontal className="w-5 h-5 text-accent" />
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wider text-accent">
-                    QUICK PLAN WIZARD (2 STEPS)
-                  </p>
-                  <p className="text-[11px] text-white/75">
-                    Pick weekly days &amp; dropdown each day&apos;s workout
-                  </p>
-                </div>
-              </div>
-              <span className="text-xs font-black text-accent">OPEN →</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onPreviewSetupWizard();
-              }}
-              className="flex w-full items-center justify-between rounded-2xl border border-sky-400/30 bg-sky-500/8 px-4 py-3 text-left active:scale-[0.99]"
-            >
-              <div className="flex items-center gap-3">
-                <Eye className="w-4 h-4 text-sky-300" />
-                <div>
-                  <p className="text-[11px] font-black uppercase tracking-wider text-sky-200">
-                    PREVIEW NEW-USER SETUP (SAFE TEST)
-                  </p>
-                  <p className="text-[11px] text-[#9A9AA6]">
-                    Test the onboarding flow without touching your saved plan or account
-                  </p>
-                </div>
-              </div>
-              <span className="text-[10px] font-black text-sky-300">TEST →</span>
-            </button>
-          </div>
 
           {/* Athlete Profile Identity + PFP Avatar */}
           <div className="rounded-2xl border border-white/10 bg-[#17171E] p-4 space-y-3">
@@ -1161,7 +1110,7 @@ export function SettingsModal({
                 <div className="flex items-start gap-2.5">
                   <ShieldCheck className="w-4 h-4 shrink-0 text-accent mt-0.5" />
                   <p className="text-xs text-white/90 leading-snug">
-                    Reset your workout plan &amp; relaunch the Setup Wizard? All{' '}
+                    Clear your active workout plan? All{' '}
                     <strong className="text-accent">{sessionsCount} past sessions</strong>, PRs, XP, and badges stay 100% intact.
                   </p>
                 </div>
