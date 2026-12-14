@@ -268,7 +268,8 @@ export function ExercisePickerModal({
                     <span className="text-[10px] text-[#6E6E78]">{sec.hint}</span>
                   </div>
                   {items.map((ex) => {
-                    const isSelected = isMulti && selectedIds.includes(ex.id);
+                    const selIdx = isMulti ? selectedIds.indexOf(ex.id) : -1;
+                    const isSelected = selIdx !== -1;
                     const alreadyIn = isMulti && existingSet.has(ex.id);
                     return (
                       <button
@@ -301,13 +302,13 @@ export function ExercisePickerModal({
                         </div>
                         {isMulti ? (
                           <span
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border font-mono-num text-xs font-black transition-colors ${
                               isSelected
                                 ? 'border-accent bg-accent text-accent-ink'
                                 : 'border-white/15 bg-white/5 text-white/45'
                             }`}
                           >
-                            {isSelected ? <Check className="w-4 h-4 stroke-[3]" /> : <Plus className="w-4 h-4" />}
+                            {isSelected ? selIdx + 1 : <Plus className="w-4 h-4" />}
                           </span>
                         ) : (
                           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
@@ -341,6 +342,8 @@ export function ExercisePickerModal({
               <Check className="w-4 h-4 stroke-[3]" />
               {selectedIds.length === 0
                 ? 'Tap Exercises Above'
+                : existingExerciseIds.length === 0
+                ? `Next: Order ${selectedIds.length} ${selectedIds.length === 1 ? 'Exercise' : 'Exercises'} →`
                 : `Add ${selectedIds.length} ${selectedIds.length === 1 ? 'Exercise' : 'Exercises'} →`}
             </button>
           </div>

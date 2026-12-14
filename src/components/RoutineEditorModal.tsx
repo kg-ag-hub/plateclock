@@ -437,7 +437,12 @@ export function RoutineEditorModal({
           </button>
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-accent">
-              STEP {editorStep} OF 2 • {editorStep === 1 ? 'SET ORDER FIRST' : 'WEIGHTS, SETS & REST'}
+              STEP {editorStep} OF 2 •{' '}
+              {editorStep === 1
+                ? items.length === 0
+                  ? 'PICK EXERCISES FIRST'
+                  : 'ORDER EXERCISES'
+                : 'WEIGHTS, SETS & REST'}
             </p>
             <h2 className="font-display italic text-2xl font-black uppercase leading-none text-white">
               {initialRoutine ? 'UPDATE DAY' : 'NEW WORKOUT DAY'}
@@ -467,7 +472,7 @@ export function RoutineEditorModal({
                 : 'bg-white/6 text-[#8E8E98] hover:text-white'
             }`}
           >
-            1. Order &amp; Exercises ({items.length})
+            1. Pick &amp; Order ({items.length})
           </button>
           <button
             type="button"
