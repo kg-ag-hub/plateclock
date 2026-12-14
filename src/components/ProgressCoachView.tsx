@@ -1,6 +1,5 @@
 import {
   Activity,
-  Award,
   Bot,
   Flame,
   RotateCcw,
@@ -13,7 +12,6 @@ import { getSessionActiveCalories } from '../data/catalog';
 import { getGroupClassById } from '../data/groupClasses';
 import { askGeminiCoach, getExerciseNudge } from '../lib/aiCoach';
 import { calcEffectiveWeight, getEffectiveExerciseVolume } from '../lib/bodyweight';
-import type { AthleteProfile } from '../lib/progression';
 import type {
   AppSettings,
   CoachChatMessage,
@@ -23,8 +21,6 @@ import type {
   WorkoutRoutine,
   WorkoutSession,
 } from '../types';
-import { resolveAvatarGender } from './AthleteAvatar';
-import { BadgesProfilePanel } from './BadgesProfilePanel';
 import { formatClock } from './RestTimerDock';
 
 interface ProgressCoachViewProps {
@@ -32,15 +28,11 @@ interface ProgressCoachViewProps {
   routines: WorkoutRoutine[];
   exercisesCatalog: ExerciseDef[];
   settings: AppSettings;
-  profile: AthleteProfile;
-  initialSubTab?: 'COACH' | 'BADGES';
   autoAssess?: boolean;
   onAssessStarted?: () => void;
   onUpdateSettings: (next: AppSettings) => void;
   onOpenSettings: () => void;
 }
-
-type SubTab = 'COACH' | 'BADGES';
 
 type ChatMsg = CoachChatMessage;
 
@@ -680,19 +672,12 @@ export function ProgressCoachView({
   routines,
   exercisesCatalog,
   settings,
-  profile,
-  initialSubTab,
   autoAssess = false,
   onAssessStarted,
   onUpdateSettings,
   onOpenSettings,
 }: ProgressCoachViewProps) {
-  const [subTab, setSubTab] = useState<SubTab>(initialSubTab ?? 'COACH');
   const chatScrollRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (initialSubTab) setSubTab(initialSubTab);
-  }, [initialSubTab]);
 
   const realSessions = useMemo(
     () => sessions.filter((s) => !s.id.startsWith('demo-')),
@@ -829,7 +814,7 @@ export function ProgressCoachView({
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages, sending, subTab]);
+  }, [messages, sending]);
 
   const callLiveCoach = async (
     conversation: ChatMsg[],
@@ -888,7 +873,6 @@ export function ProgressCoachView({
   const sendPrompt = async (promptText: string, levelOverride?: ExperienceLevel) => {
     const clean = promptText.trim();
     if (!clean || sending) return;
-    setSubTab('COACH');
     setChatInput('');
 
     const nextHistory: ChatMsg[] = [
@@ -920,7 +904,6 @@ export function ProgressCoachView({
   useEffect(() => {
     if (autoAssess) {
       onAssessStarted?.();
-      setSubTab('COACH');
       const initialPrompt =
         realSessions.length > 0
           ? 'Assess my workout plan and how my latest completed workout went.'
@@ -980,39 +963,10 @@ export function ProgressCoachView({
             AI STRENGTH COACH
           </h1>
         </div>
-
-        {/* Clean 2-tab toggle: COACH vs BADGES (Charts moved to Analytics, Log moved to History) */}
-        <div className="inline-flex rounded-2xl border border-white/10 bg-[#121216] p-1 gap-1">
-          {(
-            [
-              { id: 'COACH', label: 'AI COACH', icon: Bot },
-              {
-                id: 'BADGES',
-                label: `BADGES (${profile.unlockedCount}/${profile.badges.length})`,
-                icon: Award,
-              },
-            ] as const
-          ).map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setSubTab(id)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11px] font-extrabold uppercase tracking-wider transition-all ${
-                subTab === id
-                  ? 'bg-accent text-accent-ink'
-                  : 'text-[#8E8E98] hover:text-white'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
       </div>
 
-      {/* TAB 1: FULL-SCREEN PREMIUM AI COACH CONSOLE */}
-      {subTab === 'COACH' && (
-        <div className="space-y-4">
+      {/* FULL-SCREEN PREMIUM AI COACH CONSOLE */}
+      <div className="space-y-4">
           {/* Compact GO HARD SCORE + Experience Level Strip */}
           <div className="rounded-3xl border border-accent/35 bg-gradient-to-br from-[#161510] via-[#121216] to-[#0E0E12] p-4 sm:p-5 shadow-[0_0_50px_rgba(255,184,0,0.08)]">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1306,19 +1260,7 @@ export function ProgressCoachView({
               ))}
             </div>
           </div>
-        </div>
-      )}
-
-      {/* TAB 2: PROFILE & ACHIEVEMENT BADGES */}
-      {subTab === 'BADGES' && (
-        <BadgesProfilePanel
-          profile={profile}
-          locationLabel={locationLabel}
-          displayName={settings.displayName}
-          userId={settings.userId}
-          avatarGender={resolveAvatarGender(settings.avatarGender, settings.gender)}
-        />
-      )}
+      </div>
     </div>
   );
 }

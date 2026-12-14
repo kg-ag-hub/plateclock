@@ -1,5 +1,5 @@
 import { Award, Camera, Check, CheckCircle2, Cloud, Dumbbell, Flame, Lock, Settings, Sparkles, X, Zap } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getSessionActiveCalories } from '../data/catalog';
 import type { CloudUser } from '../lib/cloudSync';
 import { totalXpForLevel, type AthleteProfile } from '../lib/progression';
@@ -17,14 +17,15 @@ import {
   type EvolutionStage,
   type FighterTier,
 } from './AthleteAvatar';
+import { BadgesProfilePanel } from './BadgesProfilePanel';
 
 interface AthleteProfileModalProps {
   settings: AppSettings;
   profile: AthleteProfile;
   sessions: WorkoutSession[];
   cloudUser: CloudUser | null;
+  initialTab?: 'FIGHTER' | 'BADGES';
   onUpdateSettings: (next: AppSettings) => void;
-  onOpenBadges: () => void;
   onOpenSettings: () => void;
   onOpenAuth: () => void;
   onClose: () => void;
@@ -35,12 +36,25 @@ export function AthleteProfileModal({
   profile,
   sessions,
   cloudUser,
+  initialTab = 'FIGHTER',
   onUpdateSettings,
-  onOpenBadges,
   onOpenSettings,
   onOpenAuth,
   onClose,
 }: AthleteProfileModalProps) {
+  const [modalTab, setModalTab] = useState<'FIGHTER' | 'BADGES'>(initialTab);
+  useEffect(() => {
+    setModalTab(initialTab);
+  }, [initialTab]);
+
+  const locationLabel =
+    settings.workoutLocation === 'gym'
+      ? 'COMMERCIAL GYM'
+      : settings.workoutLocation === 'garage'
+      ? 'HOME / GARAGE GYM'
+      : settings.workoutLocation === 'home'
+      ? 'NO / LIMITED WEIGHTS'
+      : 'OUTDOOR & RUN';
   const fileRef = useRef<HTMLInputElement>(null);
   const avatarGender = resolveAvatarGender(settings.avatarGender, settings.gender);
   const roster = getEvolutionStages(avatarGender);
@@ -98,14 +112,14 @@ export function AthleteProfileModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[92dvh] w-full max-w-[580px] flex-col rounded-t-3xl sm:rounded-3xl border border-accent/45 bg-[#101015] shadow-2xl overflow-hidden"
+        className="flex max-h-[92dvh] w-full max-w-[640px] flex-col rounded-t-3xl sm:rounded-3xl border border-accent/45 bg-[#101015] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header */}
         <div className="flex items-center justify-between border-b border-white/10 bg-[#14141B] px-5 py-3.5">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-accent">
-              8-BIT FIGHTER CARD
+              ATHLETE PROFILE &amp; TROPHY ROOM
             </p>
             <h2 className="font-display italic text-2xl font-black uppercase leading-none text-white">
               {settings.userId
@@ -143,7 +157,47 @@ export function AthleteProfileModal({
           </div>
         </div>
 
+        {/* Clean 2-Tab Switcher: FIGHTERS & XP | BADGES (28) */}
+        <div className="border-b border-white/8 bg-[#121218] px-5 py-2.5">
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#0B0B10] p-1">
+            <button
+              type="button"
+              onClick={() => setModalTab('FIGHTER')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-black uppercase tracking-wider transition-all ${
+                modalTab === 'FIGHTER'
+                  ? 'bg-accent text-accent-ink'
+                  : 'text-[#8E8E98] hover:text-white'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              Fighters &amp; XP
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalTab('BADGES')}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-black uppercase tracking-wider transition-all ${
+                modalTab === 'BADGES'
+                  ? 'bg-accent text-accent-ink'
+                  : 'text-[#8E8E98] hover:text-white'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5" />
+              Badges ({profile.unlockedCount}/{profile.badges.length})
+            </button>
+          </div>
+        </div>
+
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+          {modalTab === 'BADGES' ? (
+            <BadgesProfilePanel
+              profile={profile}
+              locationLabel={locationLabel}
+              displayName={settings.displayName}
+              userId={settings.userId}
+              avatarGender={avatarGender}
+            />
+          ) : (
+          <>
           {/* HUGE Crisp Avatar Showcase + Fighter Bio + Equip Action + XP Bar */}
           <div className="rounded-3xl border border-accent/35 bg-[#14141D] p-5 studio-stripes flex flex-col sm:flex-row items-center gap-5">
             <div className="relative shrink-0">
@@ -474,20 +528,19 @@ export function AthleteProfileModal({
             </div>
             {avatarError && <p className="text-[10px] text-[#FF6B6B]">{avatarError}</p>}
           </div>
+          </>
+          )}
         </div>
 
         {/* Footer Shortcuts */}
         <div className="grid grid-cols-2 gap-2.5 border-t border-white/10 bg-[#14141B] px-5 py-3.5">
           <button
             type="button"
-            onClick={() => {
-              onClose();
-              onOpenBadges();
-            }}
+            onClick={() => setModalTab(modalTab === 'FIGHTER' ? 'BADGES' : 'FIGHTER')}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/6 py-2.5 text-xs font-black uppercase tracking-wider text-white hover:border-accent/45 hover:text-accent active:scale-95"
           >
             <Award className="w-4 h-4 text-accent" />
-            All Badges
+            {modalTab === 'FIGHTER' ? 'View All Badges' : 'Back to Fighters'}
           </button>
           <button
             type="button"

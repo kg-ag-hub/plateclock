@@ -34,6 +34,7 @@ interface CalendarViewProps {
   routines: WorkoutRoutine[];
   sessions: WorkoutSession[];
   settings: AppSettings;
+  embedded?: boolean;
   onStartRoutine: (routine: WorkoutRoutine) => void;
   onLogGroupClassSession: (session: WorkoutSession, completedScheduledId?: string) => void;
   onDeleteSession: (sessionId: string) => void;
@@ -83,6 +84,7 @@ export function CalendarView({
   routines,
   sessions,
   settings,
+  embedded = false,
   onStartRoutine,
   onLogGroupClassSession,
   onDeleteSession,
@@ -284,7 +286,11 @@ export function CalendarView({
   };
 
   return (
-    <div className="px-4 md:px-6 pt-5 md:pt-7 pb-28 md:pb-12 space-y-5">
+    <div
+      className={`px-4 md:px-6 ${
+        embedded ? 'pt-2' : 'pt-5 md:pt-7'
+      } pb-28 md:pb-12 max-w-[1080px] mx-auto space-y-5`}
+    >
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">

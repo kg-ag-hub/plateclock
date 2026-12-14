@@ -23,6 +23,7 @@ import { formatClock } from './RestTimerDock';
 interface HistoryViewProps {
   sessions: WorkoutSession[];
   settings: AppSettings;
+  embedded?: boolean;
   onDeleteSession: (sessionId: string) => void;
   onStartSessionTab: () => void;
   onOpenCalendarTab: () => void;
@@ -41,6 +42,7 @@ function formatTotalTrainingTime(totalSeconds: number): string {
 export function HistoryView({
   sessions,
   settings,
+  embedded = false,
   onDeleteSession,
   onStartSessionTab,
   onOpenCalendarTab,
@@ -108,7 +110,11 @@ export function HistoryView({
   }, [realSessions, weekStartMs]);
 
   return (
-    <div className="px-4 md:px-6 pt-5 md:pt-7 pb-28 md:pb-12 max-w-[1040px] mx-auto space-y-5">
+    <div
+      className={`px-4 md:px-6 ${
+        embedded ? 'pt-2' : 'pt-5 md:pt-7'
+      } pb-28 md:pb-12 max-w-[1080px] mx-auto space-y-5`}
+    >
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -120,14 +126,16 @@ export function HistoryView({
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenCalendarTab}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-[#141419] px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider text-white/85 hover:border-accent/50 hover:text-accent active:scale-95"
-          >
-            <Calendar className="w-3.5 h-3.5 text-accent" />
-            Calendar
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              onClick={onOpenCalendarTab}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-[#141419] px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider text-white/85 hover:border-accent/50 hover:text-accent active:scale-95"
+            >
+              <Calendar className="w-3.5 h-3.5 text-accent" />
+              Calendar
+            </button>
+          )}
           <button
             type="button"
             onClick={onStartSessionTab}

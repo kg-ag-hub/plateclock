@@ -54,6 +54,7 @@ interface HomeViewProps {
   onOpenClock: () => void;
   onOpenCoachAssess: () => void;
   onOpenBadges: () => void;
+  onOpenSponsors: () => void;
 }
 
 export function HomeView({
@@ -79,6 +80,7 @@ export function HomeView({
   onOpenClock,
   onOpenCoachAssess,
   onOpenBadges,
+  onOpenSponsors,
 }: HomeViewProps) {
   const handle = settings.userId ? `@${settings.userId}` : '';
   const displayTitle = settings.displayName?.trim() || handle;
@@ -632,14 +634,23 @@ export function HomeView({
             Explore any tab above — sign in only when you want cross-device cloud sync.
           </span>
         )}
-        <button
-          type="button"
-          onClick={onOpenDisclosure}
-          className="inline-flex items-center gap-1.5 font-bold text-[#7A7A86] hover:text-accent transition-colors"
-        >
-          <ShieldCheck className="w-3.5 h-3.5" />
-          Data Disclosure &amp; Privacy Policy
-        </button>
+        <div className="flex flex-wrap items-center gap-4">
+          <button
+            type="button"
+            onClick={onOpenSponsors}
+            className="font-bold text-[#7A7A86] hover:text-accent transition-colors"
+          >
+            Partners &amp; Sponsors
+          </button>
+          <button
+            type="button"
+            onClick={onOpenDisclosure}
+            className="inline-flex items-center gap-1.5 font-bold text-[#7A7A86] hover:text-accent transition-colors"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Data Disclosure &amp; Privacy Policy
+          </button>
+        </div>
       </div>
     </div>
   );

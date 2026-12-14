@@ -1,4 +1,4 @@
-import { Flame, Pause, Play, RotateCcw, Timer, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Flame, Pause, Play, RotateCcw, Timer, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { playCountdownTick, playGoHorn, playRestCue } from '../lib/audio';
 import { formatClock } from './RestTimerDock';
@@ -9,6 +9,7 @@ interface StudioClockViewProps {
   onToggleSound: () => void;
   onLaunchRestClock: (seconds: number, label: string) => void;
   onOpenSettings: () => void;
+  onBack?: () => void;
 }
 
 type ClockMode = 'REST' | 'HIIT';
@@ -22,6 +23,7 @@ export function StudioClockView({
   onToggleSound,
   onLaunchRestClock,
   onOpenSettings: _onOpenSettings,
+  onBack,
 }: StudioClockViewProps) {
   const [mode, setMode] = useState<ClockMode>('HIIT');
 
@@ -106,7 +108,17 @@ export function StudioClockView({
       : '#F5F5F7';
 
   return (
-    <div className="px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12 space-y-5">
+    <div className="px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12 max-w-[1040px] mx-auto space-y-5">
+      {onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-[#14141A] px-3 py-1.5 text-xs font-extrabold uppercase tracking-wider text-white/85 hover:border-accent/45 hover:text-accent"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to Workout
+        </button>
+      )}
       <div className="flex items-center justify-between">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-accent">

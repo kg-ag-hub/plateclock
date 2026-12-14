@@ -1,4 +1,4 @@
-import { AlertTriangle, Camera, Check, CheckCircle2, Cloud, Database, Download, KeyRound, LogIn, LogOut, Palette, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Smartphone, Upload, User, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, Camera, Check, CheckCircle2, Cloud, Database, Download, KeyRound, LogIn, LogOut, Megaphone, Palette, RefreshCw, RotateCcw, ShieldCheck, SlidersHorizontal, Smartphone, Upload, User, UserPlus, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { CloudUser } from '../lib/cloudSync';
 import { ACCENT_THEMES } from '../lib/theme';
@@ -20,6 +20,7 @@ interface SettingsModalProps {
   onSignOut: () => void;
   onDeleteCloudAccount: () => Promise<void>;
   onOpenDisclosure: () => void;
+  onOpenSponsors: () => void;
   onUpdate: (next: AppSettings) => void;
   onExportBackup: () => void;
   onImportBackup: (rawJson: string) => boolean;
@@ -46,6 +47,7 @@ export function SettingsModal({
   onSignOut,
   onDeleteCloudAccount,
   onOpenDisclosure,
+  onOpenSponsors,
   onUpdate,
   onExportBackup,
   onImportBackup,
@@ -224,6 +226,20 @@ export function SettingsModal({
                 Data Disclosure &amp; Privacy Policy
               </span>
               <span className="text-[10px] font-black text-accent">READ →</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSponsors();
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-[#0E0E12] px-3 py-2 text-[11px] font-bold text-[#C4C4CC] hover:border-accent/40 hover:text-accent transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Megaphone className="w-3.5 h-3.5 text-accent" />
+                Partners &amp; Sponsors (100% Ad-Free Workouts)
+              </span>
+              <span className="text-[10px] font-black text-accent">VIEW →</span>
             </button>
           </div>
 

@@ -1,13 +1,12 @@
-import { Activity, BarChart3, Calculator, Calendar, CheckCircle2, Cloud, Dumbbell, History, Home, Megaphone, Settings, Timer, TrendingUp } from 'lucide-react';
+import { Activity, BarChart3, Calculator, Calendar, CheckCircle2, Cloud, Dumbbell, Settings, Timer, TrendingUp } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActiveWorkoutView } from './components/ActiveWorkoutView';
+import { ActivityView, type ActivitySubTab } from './components/ActivityView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { AthleteAvatar, resolveAvatarGender } from './components/AthleteAvatar';
 import { AthleteProfileModal } from './components/AthleteProfileModal';
 import { AuthModal, type AuthMode } from './components/AuthModal';
-import { CalendarView } from './components/CalendarView';
 import { GroupClassLogModal, toLocalDateKey } from './components/GroupClassLogModal';
-import { HistoryView } from './components/HistoryView';
 import { HomeView } from './components/HomeView';
 import { PlateCalculatorModal } from './components/PlateCalculatorModal';
 import { PostWorkoutModal } from './components/PostWorkoutModal';
@@ -15,7 +14,6 @@ import { PrivacyDisclosureModal } from './components/PrivacyDisclosureModal';
 import { ProgressCoachView } from './components/ProgressCoachView';
 import { RestTimerDock } from './components/RestTimerDock';
 import { RoutineEditorModal } from './components/RoutineEditorModal';
-import { SessionHubView } from './components/SessionHubView';
 import { SettingsModal } from './components/SettingsModal';
 import { SetupWizardModal } from './components/SetupWizardModal';
 import { SponsorsView } from './components/SponsorsView';
@@ -91,7 +89,7 @@ import type {
   WorkoutSession,
 } from './types';
 
-type MainTab = 'HOME' | 'WORKOUTS' | 'LIVE' | 'HISTORY' | 'ANALYTICS' | 'CALENDAR' | 'CLOCK' | 'COACH' | 'SPONSORS';
+type MainTab = 'WORKOUT' | 'PLAN' | 'ACTIVITY' | 'ANALYTICS' | 'COACH' | 'CLOCK' | 'SPONSORS';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -115,8 +113,8 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [activeWorkout, setActiveWorkout] = useState<ActiveWorkout | null>(loadActiveWorkout);
 
-  const [tab, setTab] = useState<MainTab>(() => (loadActiveWorkout() ? 'LIVE' : 'HOME'));
-  const [coachSubTab, setCoachSubTab] = useState<'COACH' | 'BADGES'>('COACH');
+  const [tab, setTab] = useState<MainTab>('WORKOUT');
+  const [activitySubTab, setActivitySubTab] = useState<ActivitySubTab>('HISTORY');
   const [pendingCoachAssess, setPendingCoachAssess] = useState(false);
   const [restTimer, setRestTimer] = useState<RestTimerState>(INITIAL_REST_TIMER);
   const [lockScreenPerm, setLockScreenPerm] = useState<LockScreenPermission>(getLockScreenPermission);
@@ -125,6 +123,11 @@ export function App() {
   const [editingRoutine, setEditingRoutine] = useState<WorkoutRoutine | null | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileModalTab, setProfileModalTab] = useState<'FIGHTER' | 'BADGES'>('FIGHTER');
+  const openProfileModal = (initial: 'FIGHTER' | 'BADGES' = 'FIGHTER') => {
+    setProfileModalTab(initial);
+    setProfileModalOpen(true);
+  };
   const [quickClassModal, setQuickClassModal] = useState<{
     open: boolean;
     classTypeId?: string;
@@ -743,7 +746,7 @@ export function App() {
     };
 
     setActiveWorkout(built);
-    setTab('LIVE');
+    setTab('WORKOUT');
   };
 
   const handleConfirmSet = (exerciseIdx: number, setIdx: number) => {
@@ -907,7 +910,7 @@ export function App() {
       leveledUpTo,
       newBadges,
     });
-    setTab('LIVE');
+    setTab('WORKOUT');
   };
 
   const handleSaveRoutine = (routine: WorkoutRoutine, linkWithRoutineId?: string) => {
@@ -1241,7 +1244,7 @@ export function App() {
       weeklyGoalDays: template.weeklyGoalDays,
     }));
     setRoutines(built);
-    setTab('WORKOUTS');
+    setTab('PLAN');
   };
 
   const handleChangeRoutineWeekday = (routineId: string, weekday: number | undefined) => {
@@ -1318,7 +1321,7 @@ export function App() {
     setRestTimer(INITIAL_REST_TIMER);
     setCompletedSummary(null);
     setSettingsOpen(false);
-    setTab('HOME');
+    setTab('WORKOUT');
     setSetupWizardOpen(true);
   };
 
@@ -1332,7 +1335,7 @@ export function App() {
     setRestTimer(INITIAL_REST_TIMER);
     setCompletedSummary(null);
     setSettingsOpen(false);
-    setTab('HOME');
+    setTab('WORKOUT');
     setSetupWizardOpen(true);
   };
 
@@ -1367,8 +1370,8 @@ export function App() {
             <div className="rounded-2xl border border-white/10 bg-[#13131A] p-2.5 space-y-2">
               <button
                 type="button"
-                onClick={() => setProfileModalOpen(true)}
-                title="View fighter card, XP & evolution avatar"
+                onClick={() => openProfileModal('FIGHTER')}
+                title="View fighter card, XP & badges"
                 className="flex w-full items-center justify-center lg:justify-start gap-2.5 text-left group"
               >
                 <AthleteAvatar
@@ -1420,8 +1423,7 @@ export function App() {
                 <span
                   onClick={(e) => {
                     e.stopPropagation();
-                    setCoachSubTab('BADGES');
-                    setTab('COACH');
+                    openProfileModal('BADGES');
                   }}
                   className="hidden lg:inline shrink-0 font-mono-num text-[9px] opacity-80 hover:opacity-100"
                   title="View XP & Badges"
@@ -1431,19 +1433,15 @@ export function App() {
               </button>
             </div>
 
-            {/* Rail Nav Items: HOME -> SESSION -> PLAN -> HISTORY -> CALENDAR -> CLOCK -> ANALYTICS (PRO) -> AI COACH (PRO) -> SPONSORS */}
+            {/* Clean 5-Tab Core Rail: WORKOUT -> PLAN -> ACTIVITY -> ANALYTICS [PRO] -> AI COACH [PRO] */}
             <nav className="space-y-1.5">
               {(
                 [
-                  { id: 'HOME', label: 'HOME', icon: Home },
-                  { id: 'LIVE', label: 'SESSION', icon: Activity, badge: Boolean(activeWorkout) },
-                  { id: 'WORKOUTS', label: 'PLAN', icon: Dumbbell },
-                  { id: 'HISTORY', label: 'HISTORY', icon: History },
-                  { id: 'CALENDAR', label: 'CALENDAR', icon: Calendar },
-                  { id: 'CLOCK', label: 'CLOCK', icon: Timer },
+                  { id: 'WORKOUT', label: 'WORKOUT', icon: Activity, badge: Boolean(activeWorkout) },
+                  { id: 'PLAN', label: 'PLAN', icon: Dumbbell },
+                  { id: 'ACTIVITY', label: 'ACTIVITY', icon: Calendar },
                   { id: 'ANALYTICS', label: 'ANALYTICS', icon: BarChart3, pro: true },
                   { id: 'COACH', label: 'AI COACH', icon: TrendingUp, pro: true },
-                  { id: 'SPONSORS', label: 'SPONSORS', icon: Megaphone },
                 ] as Array<{
                   id: MainTab;
                   label: string;
@@ -1495,10 +1493,10 @@ export function App() {
           </div>
 
           <div className="space-y-2">
-            {restTimer.active && tab !== 'LIVE' && (
+            {restTimer.active && !(tab === 'WORKOUT' && Boolean(activeWorkout)) && (
               <button
                 type="button"
-                onClick={() => setTab('LIVE')}
+                onClick={() => setTab('WORKOUT')}
                 className="flex w-full flex-col items-center lg:items-start rounded-2xl border border-accent/50 bg-accent/10 px-3 py-2.5 text-left"
               >
                 <span className="text-[9px] font-black uppercase tracking-widest text-accent">
@@ -1512,10 +1510,24 @@ export function App() {
             )}
             <button
               type="button"
+              aria-label="Interval Clock"
+              title="Interval Clock Tool"
+              onClick={() => setTab(tab === 'CLOCK' ? 'WORKOUT' : 'CLOCK')}
+              className={`flex w-full items-center justify-center lg:justify-start gap-3 rounded-2xl border px-3 py-2.5 text-xs font-extrabold uppercase tracking-wider transition-colors ${
+                tab === 'CLOCK'
+                  ? 'border-accent bg-accent text-accent-ink'
+                  : 'border-white/10 bg-[#141419] text-white/80 hover:border-accent/45 hover:text-accent'
+              }`}
+            >
+              <Timer className={`w-4 h-4 ${tab === 'CLOCK' ? 'text-accent-ink' : 'text-accent'}`} />
+              <span className="hidden lg:inline">Clock Tool</span>
+            </button>
+            <button
+              type="button"
               aria-label="Plate Calculator"
               title="Barbell & Plate Calculator"
               onClick={() => setPlateCalcModal({ open: true })}
-              className="flex w-full items-center justify-center lg:justify-start gap-3 rounded-2xl border border-white/10 bg-[#141419] px-3 py-3 text-xs font-extrabold uppercase tracking-wider text-white/80 hover:border-accent/45 hover:text-accent"
+              className="flex w-full items-center justify-center lg:justify-start gap-3 rounded-2xl border border-white/10 bg-[#141419] px-3 py-2.5 text-xs font-extrabold uppercase tracking-wider text-white/80 hover:border-accent/45 hover:text-accent"
             >
               <Calculator className="w-4 h-4 text-accent" />
               <span className="hidden lg:inline">Plate Calc</span>
@@ -1525,7 +1537,7 @@ export function App() {
               aria-label="Settings"
               title="Settings"
               onClick={() => setSettingsOpen(true)}
-              className="flex w-full items-center justify-center lg:justify-start gap-3 rounded-2xl border border-white/10 bg-[#141419] px-3 py-3 text-xs font-extrabold uppercase tracking-wider text-white/80 hover:border-accent/45 hover:text-white"
+              className="flex w-full items-center justify-center lg:justify-start gap-3 rounded-2xl border border-white/10 bg-[#141419] px-3 py-2.5 text-xs font-extrabold uppercase tracking-wider text-white/80 hover:border-accent/45 hover:text-white"
             >
               <Settings className="w-4 h-4" />
               <span className="hidden lg:inline">Settings</span>
@@ -1538,7 +1550,7 @@ export function App() {
           <div className="sticky top-0 z-30 flex md:hidden items-center justify-between gap-2 border-b border-white/8 bg-[#0B0B0F]/95 px-4 py-2.5 backdrop-blur-md">
             <button
               type="button"
-              onClick={() => setProfileModalOpen(true)}
+              onClick={() => openProfileModal('FIGHTER')}
               className="flex items-center gap-2.5 min-w-0 text-left"
             >
               <AthleteAvatar
@@ -1608,78 +1620,7 @@ export function App() {
             </div>
           </div>
 
-          {tab === 'HOME' && (
-            <HomeView
-              settings={settings}
-              routines={routines}
-              sessions={sessions}
-              profile={athleteProfile}
-              cloudUser={cloudUser}
-              cloudSyncStatus={cloudSyncStatus}
-              canInstallNative={Boolean(installPromptEvent)}
-              isInstalledApp={isInstalledApp}
-              onInstallApp={handleInstallApp}
-              onOpenAuth={(mode) => openAuthModal(mode)}
-              onOpenDisclosure={() => setDisclosureOpen(true)}
-              onOpenProfile={() => setProfileModalOpen(true)}
-              onOpenSettings={() => setSettingsOpen(true)}
-              onOpenSetupWizard={() => {
-                setSetupWizardNewPlanMode(false);
-                setSetupWizardOpen(true);
-              }}
-              onApplyStarterTemplate={handleApplyStarterTemplate}
-              onStartRoutine={requestStartRoutine}
-              onOpenQuickLogClass={() => setQuickClassModal({ open: true })}
-              onOpenCalendar={() => setTab('CALENDAR')}
-              onOpenHistory={() => setTab('HISTORY')}
-              onOpenClock={() => setTab('CLOCK')}
-              onOpenCoachAssess={() => {
-                setCoachSubTab('COACH');
-                setPendingCoachAssess(true);
-                setTab('COACH');
-              }}
-              onOpenBadges={() => {
-                setCoachSubTab('BADGES');
-                setTab('COACH');
-              }}
-            />
-          )}
-
-          {tab === 'WORKOUTS' && (
-            <WorkoutsHomeView
-              routines={routines}
-              sessions={sessions}
-              savedPlans={savedPlans}
-              activePlanId={activePlanId}
-              exercisesCatalog={allExercises}
-              settings={settings}
-              profile={athleteProfile}
-              onSelectPlan={handleSelectPlan}
-              onCreateNewPlan={handleCreateNewPlan}
-              onDuplicateActivePlan={handleDuplicateActivePlan}
-              onRenameActivePlan={handleRenameActivePlan}
-              onDeletePlan={handleDeletePlan}
-              onCreateRoutine={() => setEditingRoutine(null)}
-              onEditRoutine={(r) => setEditingRoutine(r)}
-              onChangeRoutineWeekday={handleChangeRoutineWeekday}
-              onDuplicateRoutine={handleDuplicateRoutine}
-              onDeleteRoutine={(id) =>
-                setRoutines((prev) => cleanupOrphanRepeatGroups(prev.filter((r) => r.id !== id)))
-              }
-              onExportBackup={handleExportBackup}
-              onOpenSettings={() => setSettingsOpen(true)}
-              onOpenSetupWizard={() => setSetupWizardOpen(true)}
-              onAssessWorkout={() => {
-                setCoachSubTab('COACH');
-                setPendingCoachAssess(true);
-                setTab('COACH');
-              }}
-              onOpenPlateCalc={() => setPlateCalcModal({ open: true })}
-              onSyncMatchingDays={handleSyncMatchingDays}
-            />
-          )}
-
-          {tab === 'LIVE' &&
+          {tab === 'WORKOUT' &&
             (activeWorkout ? (
               <ActiveWorkoutView
                 active={activeWorkout}
@@ -1711,29 +1652,96 @@ export function App() {
                   setActiveWorkout(null);
                   handleSkipRest();
                   void releaseScreenWakeLock();
-                  setTab('LIVE');
+                  setTab('WORKOUT');
                 }}
               />
             ) : (
-              <SessionHubView
+              <HomeView
+                settings={settings}
                 routines={routines}
                 sessions={sessions}
-                exercisesCatalog={allExercises}
-                settings={settings}
+                profile={athleteProfile}
+                cloudUser={cloudUser}
+                cloudSyncStatus={cloudSyncStatus}
+                canInstallNative={Boolean(installPromptEvent)}
+                isInstalledApp={isInstalledApp}
+                onInstallApp={handleInstallApp}
+                onOpenAuth={(mode) => openAuthModal(mode)}
+                onOpenDisclosure={() => setDisclosureOpen(true)}
+                onOpenProfile={() => openProfileModal('FIGHTER')}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenSetupWizard={() => {
+                  setSetupWizardNewPlanMode(false);
+                  setSetupWizardOpen(true);
+                }}
+                onApplyStarterTemplate={handleApplyStarterTemplate}
                 onStartRoutine={requestStartRoutine}
                 onOpenQuickLogClass={() => setQuickClassModal({ open: true })}
-                onDeleteSession={handleDeleteSession}
-                onOpenPlanTab={() => setTab('WORKOUTS')}
+                onOpenCalendar={() => {
+                  setActivitySubTab('CALENDAR');
+                  setTab('ACTIVITY');
+                }}
+                onOpenHistory={() => {
+                  setActivitySubTab('HISTORY');
+                  setTab('ACTIVITY');
+                }}
+                onOpenClock={() => setTab('CLOCK')}
+                onOpenCoachAssess={() => {
+                  setPendingCoachAssess(true);
+                  setTab('COACH');
+                }}
+                onOpenBadges={() => openProfileModal('BADGES')}
+                onOpenSponsors={() => setTab('SPONSORS')}
               />
             ))}
 
-          {tab === 'HISTORY' && (
-            <HistoryView
+          {tab === 'PLAN' && (
+            <WorkoutsHomeView
+              routines={routines}
+              sessions={sessions}
+              savedPlans={savedPlans}
+              activePlanId={activePlanId}
+              exercisesCatalog={allExercises}
+              settings={settings}
+              profile={athleteProfile}
+              onSelectPlan={handleSelectPlan}
+              onCreateNewPlan={handleCreateNewPlan}
+              onDuplicateActivePlan={handleDuplicateActivePlan}
+              onRenameActivePlan={handleRenameActivePlan}
+              onDeletePlan={handleDeletePlan}
+              onCreateRoutine={() => setEditingRoutine(null)}
+              onEditRoutine={(r) => setEditingRoutine(r)}
+              onChangeRoutineWeekday={handleChangeRoutineWeekday}
+              onDuplicateRoutine={handleDuplicateRoutine}
+              onDeleteRoutine={(id) =>
+                setRoutines((prev) => cleanupOrphanRepeatGroups(prev.filter((r) => r.id !== id)))
+              }
+              onExportBackup={handleExportBackup}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSetupWizard={() => setSetupWizardOpen(true)}
+              onAssessWorkout={() => {
+                setPendingCoachAssess(true);
+                setTab('COACH');
+              }}
+              onOpenPlateCalc={() => setPlateCalcModal({ open: true })}
+              onSyncMatchingDays={handleSyncMatchingDays}
+            />
+          )}
+
+          {tab === 'ACTIVITY' && (
+            <ActivityView
+              routines={routines}
               sessions={sessions}
               settings={settings}
+              initialSubTab={activitySubTab}
+              onStartRoutine={requestStartRoutine}
+              onStartWorkoutTab={() => setTab('WORKOUT')}
+              onLogGroupClassSession={handleLogGroupClassSession}
               onDeleteSession={handleDeleteSession}
-              onStartSessionTab={() => setTab('LIVE')}
-              onOpenCalendarTab={() => setTab('CALENDAR')}
+              onUpdateCalendarPlan={(nextPlan) =>
+                setSettings((prev) => ({ ...prev, calendarPlan: nextPlan }))
+              }
+              onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
 
@@ -1742,22 +1750,7 @@ export function App() {
               sessions={sessions}
               routines={routines}
               settings={settings}
-              onStartSessionTab={() => setTab('LIVE')}
-            />
-          )}
-
-          {tab === 'CALENDAR' && (
-            <CalendarView
-              routines={routines}
-              sessions={sessions}
-              settings={settings}
-              onStartRoutine={requestStartRoutine}
-              onLogGroupClassSession={handleLogGroupClassSession}
-              onDeleteSession={handleDeleteSession}
-              onUpdateCalendarPlan={(nextPlan) =>
-                setSettings((prev) => ({ ...prev, calendarPlan: nextPlan }))
-              }
-              onOpenSettings={() => setSettingsOpen(true)}
+              onStartSessionTab={() => setTab('WORKOUT')}
             />
           )}
 
@@ -1770,6 +1763,7 @@ export function App() {
               }
               onLaunchRestClock={(sec, label) => fireRestClock(sec, label, 1)}
               onOpenSettings={() => setSettingsOpen(true)}
+              onBack={() => setTab('WORKOUT')}
             />
           )}
 
@@ -1779,8 +1773,6 @@ export function App() {
               routines={routines}
               exercisesCatalog={allExercises}
               settings={settings}
-              profile={athleteProfile}
-              initialSubTab={coachSubTab}
               autoAssess={pendingCoachAssess}
               onAssessStarted={() => setPendingCoachAssess(false)}
               onUpdateSettings={setSettings}
@@ -1788,13 +1780,13 @@ export function App() {
             />
           )}
 
-          {tab === 'SPONSORS' && <SponsorsView />}
+          {tab === 'SPONSORS' && <SponsorsView onBack={() => setTab('WORKOUT')} />}
         </main>
 
-        {/* Sticky Bottom Area: Cover Screen Navigation + Docked Rest Timer */}
+        {/* Sticky Bottom Area: Clean 5-Tab Mobile Nav + Docked Rest Timer */}
         <div
           className={`fixed bottom-0 left-0 right-0 z-40 md:left-auto md:right-6 md:bottom-5 md:w-[380px] ${
-            tab === 'LIVE' ? 'md:hidden' : ''
+            tab === 'WORKOUT' && Boolean(activeWorkout) ? 'md:hidden' : ''
           }`}
         >
           <RestTimerDock
@@ -1804,14 +1796,12 @@ export function App() {
             onSkip={handleSkipRest}
           />
 
-          <nav className="grid grid-cols-7 border-t border-white/10 bg-[#0D0D11]/95 px-0.5 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] backdrop-blur-lg md:hidden">
+          <nav className="grid grid-cols-5 border-t border-white/10 bg-[#0D0D11]/95 px-1 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] backdrop-blur-lg md:hidden">
             {(
               [
-                { id: 'HOME', label: 'HOME', icon: Home },
-                { id: 'LIVE', label: 'SESSION', icon: Activity, badge: Boolean(activeWorkout) },
-                { id: 'WORKOUTS', label: 'PLAN', icon: Dumbbell },
-                { id: 'HISTORY', label: 'HISTORY', icon: History },
-                { id: 'CALENDAR', label: 'CAL', icon: Calendar },
+                { id: 'WORKOUT', label: 'WORKOUT', icon: Activity, badge: Boolean(activeWorkout) },
+                { id: 'PLAN', label: 'PLAN', icon: Dumbbell },
+                { id: 'ACTIVITY', label: 'ACTIVITY', icon: Calendar },
                 { id: 'ANALYTICS', label: 'STATS', icon: BarChart3, pro: true },
                 { id: 'COACH', label: 'COACH', icon: TrendingUp, pro: true },
               ] as Array<{
@@ -1833,17 +1823,17 @@ export function App() {
                   }`}
                 >
                   <div className="relative">
-                    <Icon className={`w-4 h-4 ${active ? 'stroke-[2.5]' : 'stroke-[2]'}`} />
+                    <Icon className={`w-5 h-5 ${active ? 'stroke-[2.5]' : 'stroke-[2]'}`} />
                     {badge && (
                       <span className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-[#0D0D11] animate-pulse" />
                     )}
                     {pro && !badge && (
-                      <span className="absolute -right-2.5 -top-1.5 rounded bg-accent/20 px-1 text-[6px] font-black uppercase text-accent">
+                      <span className="absolute -right-3 -top-1.5 rounded bg-accent/20 px-1 text-[6.5px] font-black uppercase text-accent">
                         PRO
                       </span>
                     )}
                   </div>
-                  <span className="text-[7.5px] font-black uppercase tracking-tight leading-none">
+                  <span className="text-[9px] font-black uppercase tracking-tight leading-none">
                     {label}
                   </span>
                 </button>
@@ -1896,6 +1886,7 @@ export function App() {
             onSignOut={handleSignOutCloud}
             onDeleteCloudAccount={handleDeleteCloudAccount}
             onOpenDisclosure={() => setDisclosureOpen(true)}
+            onOpenSponsors={() => setTab('SPONSORS')}
             onUpdate={setSettings}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
@@ -1915,11 +1906,8 @@ export function App() {
             profile={athleteProfile}
             sessions={sessions}
             cloudUser={cloudUser}
+            initialTab={profileModalTab}
             onUpdateSettings={setSettings}
-            onOpenBadges={() => {
-              setCoachSubTab('BADGES');
-              setTab('COACH');
-            }}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenAuth={() => openAuthModal('signin')}
             onClose={() => setProfileModalOpen(false)}
@@ -2057,7 +2045,7 @@ export function App() {
               setActiveWorkout(null);
               setSetupWizardNewPlanMode(false);
               setSetupWizardOpen(false);
-              setTab('WORKOUTS');
+              setTab('PLAN');
             }}
             onClose={() => {
               setSettings((prev) => ({ ...prev, setupCompleted: true, setupVersion: 3 }));
@@ -2081,7 +2069,8 @@ export function App() {
             onRetryCloudSync={handleManualSyncNow}
             onViewCalendar={() => {
               setCompletedSummary(null);
-              setTab('CALENDAR');
+              setActivitySubTab('CALENDAR');
+              setTab('ACTIVITY');
             }}
             onClose={() => setCompletedSummary(null)}
           />
