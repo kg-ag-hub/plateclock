@@ -141,20 +141,32 @@ export function ExercisePickerModal({
           </div>
 
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {MUSCLES.map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMuscleFilter(m)}
-                className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold uppercase tracking-wider transition-colors ${
-                  muscleFilter === m
-                    ? 'bg-accent text-accent-ink'
-                    : 'bg-white/5 text-[#8E8E98] hover:text-white'
-                }`}
-              >
-                {m}
-              </button>
-            ))}
+            {MUSCLES.map((m) => {
+              const countForMuscle =
+                isMulti && m !== 'ALL'
+                  ? selectedIds.filter((id) => {
+                      const ex = exercises.find((e) => e.id === id);
+                      return ex?.muscle === m;
+                    }).length
+                  : 0;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMuscleFilter(m)}
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-wider transition-colors border ${
+                    muscleFilter === m
+                      ? 'border-accent bg-accent text-accent-ink'
+                      : countForMuscle > 0
+                      ? 'border-accent/45 bg-accent/12 text-accent'
+                      : 'border-white/8 bg-white/5 text-[#8E8E98] hover:text-white'
+                  }`}
+                >
+                  {m === 'ALL' ? 'ALL SECTIONS' : m}
+                  {countForMuscle > 0 ? ` (${countForMuscle})` : ''}
+                </button>
+              );
+            })}
           </div>
 
           {!creating ? (
@@ -231,15 +243,28 @@ export function ExercisePickerModal({
             MUSCLE_SECTIONS.map((sec) => {
               const items = filtered.filter((ex) => ex.muscle === sec.id);
               if (items.length === 0) return null;
+              const pickedInSec = isMulti
+                ? items.filter((ex) => selectedIds.includes(ex.id)).length
+                : 0;
               return (
-                <div key={sec.id} className="space-y-2">
-                  <div className="flex items-baseline justify-between px-1">
-                    <span className="font-display italic text-lg font-black uppercase text-accent">
-                      {sec.label}
-                    </span>
-                    <span className="text-[10px] font-bold text-[#6E6E78]">
-                      {items.length} moves • {sec.hint}
-                    </span>
+                <div key={sec.id} className="space-y-2.5">
+                  <div className="flex items-end justify-between gap-2 px-1">
+                    <div>
+                      <span className="block font-display italic text-lg font-black uppercase leading-none text-white">
+                        {sec.label}
+                      </span>
+                      <span className="text-[11px] text-[#7A7A86]">{sec.hint}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {pickedInSec > 0 && (
+                        <span className="rounded-md border border-accent/40 bg-accent/15 px-2 py-0.5 font-mono-num text-[10px] font-black uppercase text-accent">
+                          {pickedInSec} PICKED
+                        </span>
+                      )}
+                      <span className="text-[10px] font-bold text-[#6E6E78]">
+                        {items.length} moves
+                      </span>
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                     {items.map((ex) => {
@@ -251,7 +276,7 @@ export function ExercisePickerModal({
                           key={ex.id}
                           type="button"
                           onClick={() => (isMulti ? toggleMultiSelect(ex) : onSelect(ex))}
-                          className={`relative flex flex-col items-center justify-between rounded-2xl border p-3.5 text-center transition-all active:scale-95 ${
+                          className={`relative flex min-h-[144px] flex-col items-center justify-between rounded-2xl border p-3.5 text-center transition-all active:scale-95 ${
                             isSelected
                               ? 'border-accent bg-accent text-accent-ink shadow-accent-soft'
                               : 'border-white/10 bg-[#131318] text-white hover:border-accent/50'
@@ -264,15 +289,15 @@ export function ExercisePickerModal({
                             </span>
                           )}
 
-                          {/* Top-right numbered selection badge */}
+                          {/* Clean subtle circle when unselected -> solid dark numbered circle when picked */}
                           <span
                             className={`absolute right-2.5 top-2.5 flex h-5 w-5 items-center justify-center rounded-full font-mono-num text-[10px] font-black transition-colors ${
                               isSelected
                                 ? 'bg-[#09090B] text-accent'
-                                : 'border border-white/20 bg-white/5 text-white/35'
+                                : 'border border-white/20 bg-white/5 text-transparent'
                             }`}
                           >
-                            {isSelected ? selIdx + 1 : <Plus className="w-3 h-3" />}
+                            {isSelected ? selIdx + 1 : ''}
                           </span>
 
                           <ExerciseStickFigure
