@@ -1,11 +1,14 @@
-import { Award, Calendar, CheckCircle2, Cloud, CloudOff, Loader2, Sparkles, Trophy, Zap } from 'lucide-react';
+import { Award, Bot, Calendar, CheckCircle2, Cloud, CloudOff, Flame, Loader2, Sparkles, Trophy, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { getSessionActiveCalories } from '../data/catalog';
 import type { AchievementBadge } from '../lib/progression';
-import type { SessionDebrief, WeightUnit, WorkoutSession } from '../types';
+import type { AppSettings, SessionDebrief, WeightUnit, WorkoutSession } from '../types';
 import { formatClock } from './RestTimerDock';
 
 interface PostWorkoutModalProps {
   session: WorkoutSession;
   debrief: SessionDebrief;
+  settings: AppSettings;
   unit: WeightUnit;
   baselineUpdated: boolean;
   xpEarned: number;
@@ -15,12 +18,45 @@ interface PostWorkoutModalProps {
   cloudSyncStatus?: 'idle' | 'syncing' | 'synced' | 'error';
   onRetryCloudSync?: () => void;
   onViewCalendar?: () => void;
+  onOpenCoach?: () => void;
   onClose: () => void;
+}
+
+function buildFallbackHype(
+  session: WorkoutSession,
+  athleteName: string,
+  activeKcal: number,
+  unit: WeightUnit
+): string {
+  const who = athleteName && athleteName !== 'Athlete' ? `${athleteName}, ` : '';
+  if (session.groupClass) {
+    const rating = (
+      session.groupClass.effortRating ??
+      (session.groupClass.effortScore <= 5
+        ? 'easy'
+        : session.groupClass.effortScore <= 7
+        ? 'medium'
+        : 'challenging')
+    ).toUpperCase();
+    return `${who}that's how you own a room — ${session.groupClass.durationMinutes} minutes of ${session.groupClass.className} on ${rating} with ${activeKcal} active calories torched. While most people were making excuses, you showed up and handled business!`;
+  }
+  const mins = Math.max(1, Math.round(session.durationSeconds / 60));
+  const challenging = session.exercises.filter((e) => !e.skipped && e.effort === 'challenging');
+  const prLine =
+    session.prs.length > 0
+      ? ` Plus ${session.prs.length} brand-new PR${session.prs.length > 1 ? 's' : ''} — absolute beast mode.`
+      : '';
+  const gritLine =
+    challenging.length > 0
+      ? ` Grinding through ${challenging[0].exerciseName} on Challenging shows real grit.`
+      : '';
+  return `${who}${session.totalVolume.toLocaleString()} ${unit} moved across ${session.totalSets} sets in ${mins} minutes — that's straight-up monster work.${gritLine}${prLine} Recovery meal earned!`;
 }
 
 export function PostWorkoutModal({
   session,
   debrief,
+  settings,
   unit,
   baselineUpdated,
   xpEarned,
@@ -30,8 +66,78 @@ export function PostWorkoutModal({
   cloudSyncStatus,
   onRetryCloudSync,
   onViewCalendar,
+  onOpenCoach,
   onClose,
 }: PostWorkoutModalProps) {
+  const isClass = Boolean(session.groupClass);
+  const activeKcal = getSessionActiveCalories(session, settings);
+  const athleteName = settings.displayName?.trim() || settings.userId || 'Athlete';
+
+  const [aiHype, setAiHype] = useState<string | null>(null);
+  const [aiLoading, setAiLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 10000);
+
+    const summaryLines = isClass && session.groupClass
+      ? `JUST FINISHED GROUP CLASS: ${session.groupClass.className} (${session.groupClass.category}), ${session.groupClass.durationMinutes} min, rated ${(session.groupClass.effortRating ?? 'medium').toUpperCase()} (${session.groupClass.effortScore}/10), ${activeKcal} active kcal burned${session.groupClass.notes ? `, notes: ${session.groupClass.notes}` : ''}.`
+      : [
+          `JUST FINISHED WORKOUT: ${session.routineName.replace(/\s*\/\/\s*/g, ' — ')}`,
+          `Duration: ${formatClock(session.durationSeconds)} | Total Weight: ${session.totalVolume.toLocaleString()} ${unit} | Sets: ${session.totalSets} | Reps: ${session.totalReps} | Active Burn: ~${activeKcal} kcal | XP Earned: +${xpEarned}${leveledUpTo ? ` (LEVELED UP TO LVL ${leveledUpTo}!)` : ''}${session.prs.length > 0 ? ` | PRs: ${session.prs.map((p) => p.exerciseName).join(', ')}` : ''}`,
+          ...session.exercises
+            .filter((e) => !e.skipped && e.sets.some((st) => st.completed))
+            .map((e) => {
+              const done = e.sets.filter((st) => st.completed);
+              return `- ${e.exerciseName}: ${done.length} sets${e.effort ? ` [${e.effort.toUpperCase()}]` : ''}`;
+            }),
+        ].join('\n');
+
+    void fetch('/api/coach', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        messages: [
+          {
+            role: 'user',
+            text: `I just finished this workout right now! Give me a short, high-energy, ego-boosting 2-to-3 sentence victory hype message (under 65 words, no bullet points, no questions at the end). Call out my specific real numbers from this session to make me feel like an absolute beast who just earned their rest!`,
+          },
+        ],
+        profile: {
+          name: athleteName,
+          bodyWeight: settings.bodyWeight > 0 ? settings.bodyWeight : 185,
+          unit,
+          experienceLevel: settings.experienceLevel ?? 'consistent',
+          location: settings.workoutLocation,
+          planName: settings.planName || 'My Plan',
+        },
+        planSummary: '',
+        recentSessionsSummary: summaryLines,
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Coach unavailable'))))
+      .then((data: { reply?: string }) => {
+        if (cancelled) return;
+        const text = data.reply?.trim();
+        setAiHype(text || buildFallbackHype(session, athleteName, activeKcal, unit));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAiHype(buildFallbackHype(session, athleteName, activeKcal, unit));
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
+        if (!cancelled) setAiLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [session, athleteName, activeKcal, isClass, settings, unit, xpEarned, leveledUpTo]);
   const timeRangeLabel = (() => {
     try {
       const start = new Date(session.startedAt);
@@ -67,42 +173,88 @@ export function PostWorkoutModal({
         <div className="p-5 space-y-4">
           {/* Core metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-            <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">
-                VOLUME
-              </p>
-              <p className="mt-1 font-display italic text-3xl font-black leading-none text-accent">
-                {session.totalVolume.toLocaleString()}
-              </p>
-              <p className="text-[9px] font-bold uppercase text-[#6E6E78]">{unit}</p>
-            </div>
-            <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">
-                ACTIVE BURN
-              </p>
-              <p className="mt-1 font-display italic text-3xl font-black leading-none text-[#FF2A3C]">
-                ~{session.estimatedCalories ?? Math.round((session.durationSeconds / 60) * 5)}
-              </p>
-              <p className="text-[9px] font-bold uppercase text-[#6E6E78]">active kcal</p>
-            </div>
-            <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">REPS</p>
-              <p className="mt-1 font-display italic text-3xl font-black leading-none text-white">
-                {session.totalReps}
-              </p>
-              <p className="text-[9px] font-bold uppercase text-[#6E6E78]">
-                {session.totalSets} sets
-              </p>
-            </div>
-            <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">TOTAL TIME</p>
-              <p className="mt-1 font-display italic text-3xl font-black leading-none text-white">
-                {formatClock(session.durationSeconds)}
-              </p>
-              <p className="mt-0.5 truncate text-[9px] font-bold text-[#6E6E78]" title={timeRangeLabel}>
-                {timeRangeLabel}
-              </p>
-            </div>
+            {isClass && session.groupClass ? (
+              <>
+                <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">
+                    EFFORT
+                  </p>
+                  <p className="mt-1 font-display italic text-2xl font-black leading-none text-accent uppercase">
+                    {session.groupClass.effortRating ?? 'MEDIUM'}
+                  </p>
+                  <p className="text-[9px] font-bold uppercase text-[#6E6E78]">
+                    {session.groupClass.category}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">
+                    ACTIVE BURN
+                  </p>
+                  <p className="mt-1 font-display italic text-3xl font-black leading-none text-[#FF2A3C]">
+                    {session.groupClass.customCalories ? '' : '~'}
+                    {activeKcal}
+                  </p>
+                  <p className="text-[9px] font-bold uppercase text-[#6E6E78]">active kcal</p>
+                </div>
+                <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">
+                    CLASS TIME
+                  </p>
+                  <p className="mt-1 font-display italic text-3xl font-black leading-none text-white">
+                    {session.groupClass.durationMinutes}m
+                  </p>
+                  <p className="text-[9px] font-bold uppercase text-[#6E6E78]">completed</p>
+                </div>
+                <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">
+                    XP EARNED
+                  </p>
+                  <p className="mt-1 font-display italic text-3xl font-black leading-none text-emerald-400">
+                    +{xpEarned}
+                  </p>
+                  <p className="text-[9px] font-bold uppercase text-[#6E6E78]">circuit xp</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">
+                    VOLUME
+                  </p>
+                  <p className="mt-1 font-display italic text-3xl font-black leading-none text-accent">
+                    {session.totalVolume.toLocaleString()}
+                  </p>
+                  <p className="text-[9px] font-bold uppercase text-[#6E6E78]">{unit}</p>
+                </div>
+                <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">
+                    ACTIVE BURN
+                  </p>
+                  <p className="mt-1 font-display italic text-3xl font-black leading-none text-[#FF2A3C]">
+                    ~{activeKcal}
+                  </p>
+                  <p className="text-[9px] font-bold uppercase text-[#6E6E78]">active kcal</p>
+                </div>
+                <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">REPS</p>
+                  <p className="mt-1 font-display italic text-3xl font-black leading-none text-white">
+                    {session.totalReps}
+                  </p>
+                  <p className="text-[9px] font-bold uppercase text-[#6E6E78]">
+                    {session.totalSets} sets
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-[#181820] p-3 border border-white/5">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#8E8E98]">TOTAL TIME</p>
+                  <p className="mt-1 font-display italic text-3xl font-black leading-none text-white">
+                    {formatClock(session.durationSeconds)}
+                  </p>
+                  <p className="mt-0.5 truncate text-[9px] font-bold text-[#6E6E78]" title={timeRangeLabel}>
+                    {timeRangeLabel}
+                  </p>
+                </div>
+              </>
+            )}
           </div>
 
           {/* XP Earned & Badge Unlocks */}
@@ -154,17 +306,32 @@ export function PostWorkoutModal({
             </div>
           )}
 
-          {/* AI Debrief */}
-          <div className="rounded-2xl border border-white/10 bg-[#16161D] p-4 space-y-2.5">
-            <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-              <Sparkles className="w-3.5 h-3.5" />
-              AI COACH DEBRIEF
+          {/* Live AI Coach Victory Hype Card */}
+          <div className="rounded-2xl border border-accent/45 bg-gradient-to-br from-[#19170F] via-[#15151C] to-[#111117] p-4 space-y-2.5 shadow-accent-soft">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-accent">
+                <Flame className="w-3.5 h-3.5" />
+                AI COACH SAYS
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-[8px] font-black uppercase tracking-widest text-accent">
+                <Sparkles className="w-2.5 h-2.5" />
+                LIVE
+              </span>
             </div>
-            <p className="text-xs leading-relaxed text-white/90">{debrief.summary}</p>
-            <p className="text-xs font-semibold text-accent/90">{debrief.callout}</p>
+
+            {aiLoading ? (
+              <div className="flex items-center gap-2 py-1 text-xs font-bold text-accent/90 animate-pulse">
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                AI Coach is hyping up your session...
+              </div>
+            ) : (
+              <p className="text-sm font-semibold leading-relaxed text-white">
+                {aiHype}
+              </p>
+            )}
 
             {debrief.nextTargets.length > 0 && (
-              <div className="pt-2 border-t border-white/8 space-y-1.5">
+              <div className="pt-2 border-t border-white/10 space-y-1.5">
                 <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8E8E98]">
                   NEXT SESSION TARGETS
                 </p>
@@ -177,6 +344,17 @@ export function PostWorkoutModal({
                   </div>
                 ))}
               </div>
+            )}
+
+            {onOpenCoach && (
+              <button
+                type="button"
+                onClick={onOpenCoach}
+                className="mt-1 inline-flex items-center gap-1.5 rounded-xl border border-accent/35 bg-accent/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink transition-colors"
+              >
+                <Bot className="w-3.5 h-3.5" />
+                Talk to AI Coach →
+              </button>
             )}
           </div>
 

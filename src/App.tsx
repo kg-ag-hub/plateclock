@@ -1259,19 +1259,69 @@ export function App() {
     session: WorkoutSession,
     completedScheduledId?: string
   ) => {
-    setSessions((prev) =>
-      [session, ...prev].sort(
-        (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
-      )
+    const prevProfile = computeAthleteProfile(sessions, settings);
+    const updatedSessions = [session, ...sessions].sort(
+      (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
     );
+    const nextProfile = computeAthleteProfile(updatedSessions, settings);
+    const xpEarned = calculateSessionXP(session, settings.unit);
+    const leveledUpTo = nextProfile.level > prevProfile.level ? nextProfile.level : null;
+    const prevUnlockedIds = new Set(
+      prevProfile.badges.filter((b) => b.unlocked).map((b) => b.id)
+    );
+    const newBadges = nextProfile.badges.filter(
+      (b) => b.unlocked && !prevUnlockedIds.has(b.id)
+    );
+
+    let nextSettings = settings;
     if (completedScheduledId && settings.calendarPlan) {
       const nextPlan: Record<string, ScheduledCalendarItem[]> = {};
       for (const [k, items] of Object.entries(settings.calendarPlan)) {
         const filtered = items.filter((it) => it.id !== completedScheduledId);
         if (filtered.length > 0) nextPlan[k] = filtered;
       }
-      setSettings((prev) => ({ ...prev, calendarPlan: nextPlan }));
+      nextSettings = { ...settings, calendarPlan: nextPlan };
+      setSettings(nextSettings);
     }
+
+    // Persist immediately to local storage, backup vault, and cloud D1
+    saveSessions(updatedSessions);
+    setSessions(updatedSessions);
+
+    if (cloudUser && !isHydratingCloudRef.current) {
+      skipNextCloudPushRef.current = true;
+      setCloudSyncStatus('syncing');
+      void pushCloudState({
+        settings: { ...nextSettings, activePlanId, savedPlans },
+        routines,
+        customExercises,
+        sessions: updatedSessions,
+      })
+        .then(() => {
+          pendingCloudRetryRef.current = false;
+          setCloudSyncStatus('synced');
+        })
+        .catch(() => {
+          pendingCloudRetryRef.current = true;
+          setCloudSyncStatus('error');
+        });
+    }
+
+    playPRFanfare(settings.soundEnabled, settings.hapticsEnabled);
+    setCompletedSummary({
+      session,
+      debrief: {
+        headline: 'CLASS CRUSHED!',
+        volumeDeltaPct: null,
+        summary: `${session.groupClass?.durationMinutes ?? 45} min of ${session.routineName} logged.`,
+        callout: 'Consistency wins the week.',
+        nextTargets: [],
+      },
+      baselineUpdated: false,
+      xpEarned,
+      leveledUpTo,
+      newBadges,
+    });
   };
 
   const handleResetXpKeepPlan = () => {
@@ -2086,6 +2136,7 @@ export function App() {
           <PostWorkoutModal
             session={completedSummary.session}
             debrief={completedSummary.debrief}
+            settings={settings}
             unit={settings.unit}
             baselineUpdated={completedSummary.baselineUpdated}
             xpEarned={completedSummary.xpEarned}
@@ -2098,6 +2149,11 @@ export function App() {
               setCompletedSummary(null);
               setActivitySubTab('CALENDAR');
               setTab('ACTIVITY');
+            }}
+            onOpenCoach={() => {
+              setCompletedSummary(null);
+              setPendingCoachAssess(true);
+              setTab('COACH');
             }}
             onClose={() => setCompletedSummary(null)}
           />
