@@ -578,6 +578,7 @@ export function HomeView({
                     // Actual calendar date for this weekday in the current Sun..Sat week
                     const dayDate = new Date(weekStartMs + dow * 24 * 60 * 60 * 1000);
                     const dateNumeric = `${dayDate.getMonth() + 1}/${dayDate.getDate()}`;
+                    const monthShort = dayDate.toLocaleDateString(undefined, { month: 'short' });
                     const dateShort = dayDate.toLocaleDateString(undefined, {
                       month: 'short',
                       day: 'numeric',
@@ -663,14 +664,21 @@ export function HomeView({
                                 : dateNumeric}
                             </span>
 
-                            {/* Desktop: clean icon or 3-letter code */}
-                            <span className="hidden sm:inline-flex items-center justify-center font-mono-num text-[10px] font-black tracking-wider">
+                            {/* Desktop: clean icon or calendar date (DEC 16) instead of repeating WED + WEDNESDAY */}
+                            <span className="hidden sm:inline-flex flex-col items-center justify-center leading-none">
                               {doneThisWeek ? (
                                 <Check className="w-4 h-4 stroke-[3.2]" />
                               ) : isSkipped ? (
                                 <X className="w-4 h-4 stroke-[3.2]" />
                               ) : (
-                                WEEKDAY_LABELS[dow]
+                                <>
+                                  <span className="text-[7px] font-black uppercase tracking-wider opacity-75">
+                                    {monthShort}
+                                  </span>
+                                  <span className="font-mono-num text-[13px] font-black leading-tight">
+                                    {dayDate.getDate()}
+                                  </span>
+                                </>
                               )}
                             </span>
                           </div>
