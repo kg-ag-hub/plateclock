@@ -108,7 +108,7 @@ export function StudioClockView({
       : '#F5F5F7';
 
   return (
-    <div className="px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12 max-w-[1040px] mx-auto space-y-5">
+    <div className="px-3 sm:px-4 md:px-6 pt-3 sm:pt-5 pb-24 md:pb-12 max-w-[1040px] mx-auto space-y-3.5 sm:space-y-5">
       {onBack && (
         <button
           type="button"
@@ -121,10 +121,10 @@ export function StudioClockView({
       )}
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-accent">
+          <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-accent">
             STUDIO TIMING ENGINE
           </p>
-          <h1 className="font-display italic text-4xl font-black leading-none text-white">
+          <h1 className="font-display italic text-3xl sm:text-4xl font-black leading-none text-white">
             PlateClock TIMER
           </h1>
         </div>

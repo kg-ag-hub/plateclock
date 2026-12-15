@@ -45,14 +45,14 @@ export function ActivityView({
   const realCount = sessions.filter((s) => !s.id.startsWith('demo-')).length;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5 sm:space-y-2">
       {/* Unified Activity Mode Switcher: HISTORY FEED | MONTHLY CALENDAR */}
-      <div className="px-4 md:px-6 pt-5 md:pt-7 max-w-[1080px] mx-auto">
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-[#121216] p-1.5 sm:max-w-[360px]">
+      <div className="px-3 sm:px-4 md:px-6 pt-2.5 sm:pt-5 md:pt-7 max-w-[1080px] mx-auto">
+        <div className="grid grid-cols-2 gap-1 rounded-xl sm:rounded-2xl border border-white/10 bg-[#121216] p-1 sm:p-1.5 sm:max-w-[360px]">
           <button
             type="button"
             onClick={() => setSubTab('HISTORY')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-3 text-[11px] font-black uppercase tracking-wider transition-all ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg sm:rounded-xl py-2 sm:py-2.5 px-3 text-[11px] font-black uppercase tracking-wider transition-all ${
               subTab === 'HISTORY'
                 ? 'bg-accent text-accent-ink shadow-accent-soft'
                 : 'text-[#8E8E98] hover:text-white'
@@ -64,7 +64,7 @@ export function ActivityView({
           <button
             type="button"
             onClick={() => setSubTab('CALENDAR')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 px-3 text-[11px] font-black uppercase tracking-wider transition-all ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg sm:rounded-xl py-2 sm:py-2.5 px-3 text-[11px] font-black uppercase tracking-wider transition-all ${
               subTab === 'CALENDAR'
                 ? 'bg-accent text-accent-ink shadow-accent-soft'
                 : 'text-[#8E8E98] hover:text-white'

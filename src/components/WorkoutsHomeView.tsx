@@ -143,15 +143,15 @@ export function WorkoutsHomeView({
       : 'OUTDOOR & RUN';
 
   return (
-    <div className="px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12 space-y-4">
-      {/* Workout Plan Header (Stacks cleanly on narrow mobile screens so title never gets crushed!) */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+    <div className="px-3 sm:px-4 md:px-6 pt-3 sm:pt-5 pb-24 md:pb-12 space-y-3 sm:space-y-4">
+      {/* Workout Plan Header (Compact mobile-first) */}
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-accent">
               {locationLabel}
             </span>
-            <p className="truncate text-[10px] font-bold uppercase tracking-[0.18em] text-[#8E8E98]">
+            <p className="hidden sm:block truncate text-[10px] font-bold uppercase tracking-[0.18em] text-[#8E8E98]">
               {settings.displayName
                 ? `${settings.displayName}${settings.userId ? ` • @${settings.userId}` : ''}`
                 : 'WORKOUT PLAN'}
@@ -204,11 +204,11 @@ export function WorkoutsHomeView({
                 className="group flex items-center gap-2 text-left min-w-0"
                 title="Tap to rename this plan"
               >
-                <h1 className="truncate font-display italic text-3xl md:text-4xl font-black uppercase leading-none text-white group-hover:text-accent transition-colors">
+                <h1 className="truncate font-display italic text-2xl sm:text-3xl md:text-4xl font-black uppercase leading-none text-white group-hover:text-accent transition-colors">
                   {settings.planName || 'WORKOUT PLAN'}
                 </h1>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-accent/35 bg-accent/12 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-accent group-hover:bg-accent group-hover:text-accent-ink transition-colors">
-                  <Pencil className="w-3 h-3" />
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-lg sm:rounded-xl border border-accent/35 bg-accent/12 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] font-black uppercase tracking-wider text-accent group-hover:bg-accent group-hover:text-accent-ink transition-colors">
+                  <Pencil className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                   Rename
                 </span>
               </button>
@@ -245,27 +245,28 @@ export function WorkoutsHomeView({
         </div>
       </div>
 
-      {/* Saved Plans Switcher Bar (Create, Duplicate, Switch between multiple plans) */}
-      <div className="rounded-2xl border border-white/10 bg-[#111116] p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-[#8E8E98]">
+      {/* Saved Plans Switcher Bar (Compact horizontal pills on mobile) */}
+      <div className="rounded-2xl border border-white/10 bg-[#111116] p-2.5 sm:p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-[#8E8E98]">
             <Layers className="w-3.5 h-3.5 text-accent" />
-            MY PLANS ({savedPlans.length})
+            PLANS ({savedPlans.length})
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onDuplicateActivePlan}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-white/85 hover:border-accent/45 hover:text-accent active:scale-95"
+              className="inline-flex items-center gap-1 rounded-lg sm:rounded-xl border border-white/12 bg-white/5 px-2 py-1 sm:px-2.5 sm:py-1.5 text-[10px] font-black uppercase tracking-wider text-white/85 hover:border-accent/45 hover:text-accent active:scale-95"
               title="Clone your current plan to experiment safely"
             >
               <Copy className="w-3 h-3" />
-              Duplicate Plan
+              <span className="sm:hidden">Copy</span>
+              <span className="hidden sm:inline">Duplicate Plan</span>
             </button>
             <button
               type="button"
               onClick={onCreateNewPlan}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-accent/15 border border-accent/40 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
+              className="inline-flex items-center gap-1 rounded-lg sm:rounded-xl bg-accent/15 border border-accent/40 px-2 py-1 sm:px-2.5 sm:py-1.5 text-[10px] font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
               title="Build an additional plan from scratch"
             >
               <FolderPlus className="w-3 h-3" />
@@ -274,7 +275,7 @@ export function WorkoutsHomeView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
           {savedPlans.map((plan) => {
             const isActive = plan.id === activePlanId;
             return (
@@ -360,20 +361,20 @@ export function WorkoutsHomeView({
         )}
       </div>
 
-      {/* Plan Info & Add Day Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/8 bg-[#121216] px-4 py-3">
+      {/* Compact Plan Count & Add Day Bar */}
+      <div className="flex items-center justify-between gap-2 rounded-xl sm:rounded-2xl border border-white/8 bg-[#121216] px-3 py-2 sm:px-4 sm:py-3">
         <div className="min-w-0">
           <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
             {routines.length}-DAY WEEKLY PLAN
           </p>
-          <p className="mt-0.5 text-xs text-[#8E8E98]">
+          <p className="hidden sm:block mt-0.5 text-xs text-[#8E8E98]">
             Update your days, exercises, classes &amp; weights here — or hit Start right on any day.
           </p>
         </div>
         <button
           type="button"
           onClick={onCreateRoutine}
-          className="flex shrink-0 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/12 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
+          className="flex shrink-0 items-center gap-1.5 rounded-lg sm:rounded-xl border border-accent/40 bg-accent/12 px-2.5 py-1.5 sm:px-3 sm:py-2 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
         >
           <Plus className="w-3.5 h-3.5" />
           Add Day

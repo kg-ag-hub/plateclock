@@ -948,8 +948,9 @@ export function ProgressCoachView({
   }, [realSessions.length]);
 
   return (
-    <div className="px-4 md:px-6 pt-4 md:pt-6 pb-28 md:pb-12 max-w-[1080px] mx-auto space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+    <div className="px-2.5 sm:px-4 md:px-6 pt-2.5 sm:pt-5 pb-24 md:pb-12 max-w-[1080px] mx-auto space-y-3 sm:space-y-5">
+      {/* Desktop Header (hidden on mobile to maximize live chat screen real estate!) */}
+      <div className="hidden sm:flex flex-wrap items-end justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
             <p className="text-[11px] font-bold tracking-[0.22em] text-accent">
@@ -966,9 +967,69 @@ export function ProgressCoachView({
       </div>
 
       {/* FULL-SCREEN PREMIUM AI COACH CONSOLE */}
-      <div className="space-y-4">
-          {/* Compact GO HARD SCORE + Experience Level Strip */}
-          <div className="rounded-3xl border border-accent/35 bg-gradient-to-br from-[#161510] via-[#121216] to-[#0E0E12] p-4 sm:p-5 shadow-[0_0_50px_rgba(255,184,0,0.08)]">
+      <div className="space-y-3 sm:space-y-4">
+          {/* MOBILE COMPACT SCORE + LEVEL BAR (single 48px strip instead of 210px card!) */}
+          <div className="sm:hidden flex items-center justify-between gap-2 rounded-2xl border border-accent/35 bg-gradient-to-r from-[#17150E] to-[#121216] px-3 py-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl bg-accent text-accent-ink shadow-accent-soft leading-none">
+                <span className="font-display italic text-xl font-black leading-none">
+                  {planAnalysis.goHardScore}
+                </span>
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-display italic text-base font-black uppercase leading-none text-white">
+                    AI COACH
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider ${
+                      aiStatus === 'offline'
+                        ? 'bg-white/10 text-[#A1A1AA]'
+                        : 'bg-emerald-500/15 text-emerald-300'
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        aiStatus === 'offline' ? 'bg-[#A1A1AA]' : 'bg-emerald-400 animate-pulse'
+                      }`}
+                    />
+                    {aiStatus === 'offline' ? 'OFFLINE' : 'LIVE'}
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-[10px] font-bold text-[#9A9AA6]">
+                  Go Hard {planAnalysis.goHardScore}/100 • {planAnalysis.coveredCount}/6 muscles
+                </p>
+              </div>
+            </div>
+
+            <select
+              aria-label="Coaching Level"
+              value={settings.experienceLevel ?? 'consistent'}
+              onChange={(e) => {
+                const lvlId = e.target.value as ExperienceLevel;
+                const labelMap: Record<ExperienceLevel, string> = {
+                  starter: 'Just Starting',
+                  consistent: 'Consistent',
+                  veteran: 'Veteran',
+                };
+                const updated = { ...settingsRef.current, experienceLevel: lvlId };
+                settingsRef.current = updated;
+                onUpdateSettings(updated);
+                void sendPrompt(
+                  `Switch my coaching style to "${labelMap[lvlId]}" and give me your honest take on my setup.`,
+                  lvlId
+                );
+              }}
+              className="shrink-0 rounded-lg border border-white/12 bg-[#0B0B10] px-2 py-1.5 text-[10px] font-black uppercase tracking-wider text-accent focus:border-accent focus:outline-none"
+            >
+              <option value="starter">Starter</option>
+              <option value="consistent">Consistent</option>
+              <option value="veteran">Veteran</option>
+            </select>
+          </div>
+
+          {/* DESKTOP GO HARD SCORE + Experience Level Strip */}
+          <div className="hidden sm:block rounded-3xl border border-accent/35 bg-gradient-to-br from-[#161510] via-[#121216] to-[#0E0E12] p-5 shadow-[0_0_50px_rgba(255,184,0,0.08)]">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-accent text-accent-ink shadow-accent-glow">
@@ -1051,11 +1112,11 @@ export function ProgressCoachView({
             </div>
           </div>
 
-          {/* FULL-WIDTH PREMIUM AI COACH CONVERSATION STAGE */}
-          <div className="flex flex-col rounded-3xl border border-accent/35 bg-[#101015] shadow-[0_20px_70px_rgba(0,0,0,0.65)] overflow-hidden min-h-[500px] md:min-h-[580px]">
-            {/* Coach Studio Top Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#14141B] px-4 sm:px-5 py-3.5">
-              <div className="flex items-center gap-3">
+          {/* FULL-WIDTH PREMIUM AI COACH CONVERSATION STAGE (Viewport-sized on mobile so input is ALWAYS visible!) */}
+          <div className="flex flex-col rounded-2xl sm:rounded-3xl border border-accent/35 bg-[#101015] shadow-[0_20px_70px_rgba(0,0,0,0.65)] overflow-hidden h-[calc(100dvh-195px)] min-h-[400px] sm:h-auto sm:min-h-[560px]">
+            {/* Coach Studio Top Bar (Single slim horizontal action bar on mobile!) */}
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#14141B] px-3 sm:px-5 py-2 sm:py-3.5">
+              <div className="hidden sm:flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-accent-soft">
                   <Sparkles className="w-4 h-4 stroke-[2.5]" />
                 </div>
@@ -1089,29 +1150,30 @@ export function ProgressCoachView({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-1 sm:flex-initial items-center gap-1.5 overflow-x-auto">
                 {realSessions.length > 0 && (
                   <button
                     type="button"
                     disabled={sending}
                     onClick={() => void sendPrompt('Assess my last completed workout in detail.')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-[10px] font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95 disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg sm:rounded-xl bg-accent px-2.5 py-1.5 sm:px-3 sm:py-2 text-[10px] font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95 disabled:opacity-50"
                   >
-                    <Activity className="w-3.5 h-3.5" />
-                    Assess Last Workout
+                    <Activity className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                    <span className="sm:hidden">Last Workout</span>
+                    <span className="hidden sm:inline">Assess Last Workout</span>
                   </button>
                 )}
                 <button
                   type="button"
                   disabled={sending}
                   onClick={() => void sendPrompt('Assess my weekly workout plan.')}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[10px] font-black uppercase tracking-wider active:scale-95 disabled:opacity-50 ${
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-lg sm:rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 text-[10px] font-black uppercase tracking-wider active:scale-95 disabled:opacity-50 ${
                     realSessions.length > 0
                       ? 'border border-accent/40 bg-accent/12 text-accent hover:bg-accent/20'
                       : 'bg-accent text-accent-ink shadow-accent-soft'
                   }`}
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                   Assess Plan
                 </button>
                 {messages.length > 1 && (
@@ -1123,7 +1185,7 @@ export function ProgressCoachView({
                       ])
                     }
                     title="Clear saved chat & start fresh"
-                    className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 text-[10px] font-extrabold uppercase tracking-wider text-[#A1A1AA] hover:text-white"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg sm:rounded-xl border border-white/10 bg-white/5 px-2 py-1.5 sm:px-2.5 sm:py-2 text-[10px] font-extrabold uppercase tracking-wider text-[#A1A1AA] hover:text-white ml-auto sm:ml-0"
                   >
                     <RotateCcw className="w-3 h-3" />
                     Clear
@@ -1133,7 +1195,7 @@ export function ProgressCoachView({
                   <button
                     type="button"
                     onClick={onOpenSettings}
-                    className="rounded-xl border border-accent/35 bg-accent/12 px-2.5 py-2 text-[10px] font-extrabold uppercase tracking-wider text-accent"
+                    className="shrink-0 rounded-lg sm:rounded-xl border border-accent/35 bg-accent/12 px-2 py-1.5 sm:px-2.5 sm:py-2 text-[10px] font-extrabold uppercase tracking-wider text-accent"
                   >
                     API Key
                   </button>
@@ -1144,7 +1206,7 @@ export function ProgressCoachView({
             {/* Spacious Full-Width Chat Feed */}
             <div
               ref={chatScrollRef}
-              className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4 max-h-[60dvh]"
+              className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-3 sm:py-5 space-y-3 sm:space-y-4 sm:max-h-[58dvh]"
             >
               {messages.map((m, idx) => (
                 <div
@@ -1152,15 +1214,15 @@ export function ProgressCoachView({
                   className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[92%] sm:max-w-[82%] rounded-3xl px-4 sm:px-5 py-3.5 text-sm leading-relaxed whitespace-pre-line ${
+                    className={`max-w-[90%] sm:max-w-[82%] rounded-2xl sm:rounded-3xl px-3.5 sm:px-5 py-2.5 sm:py-3.5 text-[13px] sm:text-sm leading-relaxed whitespace-pre-line ${
                       m.role === 'user'
-                        ? 'bg-accent font-bold text-accent-ink shadow-accent-soft rounded-br-md'
-                        : 'border border-white/10 bg-[#171720] text-white/95 shadow-lg rounded-bl-md'
+                        ? 'bg-accent font-bold text-accent-ink shadow-accent-soft rounded-br-sm sm:rounded-br-md'
+                        : 'border border-white/10 bg-[#171720] text-white/95 shadow-lg rounded-bl-sm sm:rounded-bl-md'
                     }`}
                   >
                     {m.role === 'coach' && (
-                      <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-                        <Bot className="w-3.5 h-3.5" />
+                      <div className="mb-1 flex items-center gap-1.5 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] text-accent">
+                        <Bot className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                         COACH
                       </div>
                     )}
@@ -1170,23 +1232,23 @@ export function ProgressCoachView({
               ))}
               {sending && (
                 <div className="flex justify-start">
-                  <div className="rounded-3xl rounded-bl-md border border-accent/35 bg-[#171720] px-5 py-3.5 text-sm font-bold text-accent animate-pulse">
+                  <div className="rounded-2xl sm:rounded-3xl rounded-bl-sm border border-accent/35 bg-[#171720] px-4 py-2.5 text-xs sm:text-sm font-bold text-accent animate-pulse">
                     Analyzing your sets, effort &amp; plan...
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Bottom Dock: Quick-Reply Chips + Full-Width Input Composer */}
-            <div className="border-t border-white/10 bg-[#131319] px-4 sm:px-6 py-4 space-y-3">
-              <div className="flex flex-wrap gap-2">
+            {/* Bottom Dock: Single-Row Swipeable Quick-Reply Chips on Mobile + Always-Visible Input Composer */}
+            <div className="border-t border-white/10 bg-[#131319] px-3 sm:px-6 py-2.5 sm:py-4 space-y-2 sm:space-y-3">
+              <div className="flex flex-nowrap sm:flex-wrap gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
                 {quickChips.map((q) => (
                   <button
                     key={q}
                     type="button"
                     disabled={sending}
                     onClick={() => void sendPrompt(q)}
-                    className="rounded-full border border-white/12 bg-[#1B1B24] px-3.5 py-1.5 text-xs font-bold text-white/90 hover:border-accent hover:bg-accent/12 hover:text-accent active:scale-95 transition-all disabled:opacity-45"
+                    className="shrink-0 rounded-full border border-white/12 bg-[#1B1B24] px-3 py-1 sm:px-3.5 sm:py-1.5 text-[11px] sm:text-xs font-bold text-white/90 hover:border-accent hover:bg-accent/12 hover:text-accent active:scale-95 transition-all disabled:opacity-45"
                   >
                     {q}
                   </button>
@@ -1198,19 +1260,20 @@ export function ProgressCoachView({
                   e.preventDefault();
                   void sendPrompt(chatInput);
                 }}
-                className="flex items-center gap-2.5"
+                className="flex items-center gap-2"
               >
                 <input
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Ask about your completed workout, a specific lift, weights, rest, or goals..."
-                  className="flex-1 rounded-2xl border border-white/12 bg-[#0B0B0F] px-4 py-3.5 text-sm text-white placeholder:text-[#6E6E78] focus:border-accent focus:outline-none"
+                  placeholder="Ask Coach about a lift, plan, or goal..."
+                  className="flex-1 min-w-0 rounded-xl sm:rounded-2xl border border-white/12 bg-[#0B0B0F] px-3.5 sm:px-4 py-2.5 sm:py-3.5 text-sm text-white placeholder:text-[#6E6E78] focus:border-accent focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={!chatInput.trim() || sending}
-                  className="flex h-12 px-5 shrink-0 items-center justify-center gap-2 rounded-2xl bg-accent font-display text-lg font-black uppercase tracking-wider text-accent-ink shadow-accent-soft disabled:opacity-40 active:scale-95"
+                  className="flex h-10 w-10 sm:h-12 sm:w-auto sm:px-5 shrink-0 items-center justify-center gap-2 rounded-xl sm:rounded-2xl bg-accent font-display text-lg font-black uppercase tracking-wider text-accent-ink shadow-accent-soft disabled:opacity-40 active:scale-95"
+                  aria-label="Send message"
                 >
                   <span className="hidden sm:inline">SEND</span>
                   <Send className="w-4 h-4" />
@@ -1220,7 +1283,7 @@ export function ProgressCoachView({
           </div>
 
           {/* Secondary Section Below the Fold: Active Overload Radar */}
-          <div className="rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3">
+          <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#121216] p-3.5 sm:p-5 space-y-2.5 sm:space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <TrendingUp className="w-4 h-4 text-accent" />
@@ -1233,18 +1296,18 @@ export function ProgressCoachView({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
               {priorityNudges.slice(0, 6).map((item) => (
                 <div
                   key={item.exerciseId}
-                  className="rounded-2xl border border-white/8 bg-[#18181F] p-3.5 space-y-1.5"
+                  className="rounded-xl sm:rounded-2xl border border-white/8 bg-[#18181F] p-3 sm:p-3.5 space-y-1"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-display text-lg font-extrabold uppercase text-white">
+                    <span className="truncate font-display text-base sm:text-lg font-extrabold uppercase text-white">
                       {item.exerciseName}
                     </span>
                     <span
-                      className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                      className={`shrink-0 rounded px-2 py-0.5 text-[9px] sm:text-[10px] font-black uppercase tracking-wider ${
                         item.nudge.type === 'OVERLOAD'
                           ? 'bg-accent text-accent-ink'
                           : item.nudge.type === 'PLATEAU'
@@ -1255,7 +1318,7 @@ export function ProgressCoachView({
                       {item.nudge.badge}
                     </span>
                   </div>
-                  <p className="text-xs text-white/75 leading-snug">{item.nudge.message}</p>
+                  <p className="text-[11px] sm:text-xs text-white/75 leading-snug">{item.nudge.message}</p>
                 </div>
               ))}
             </div>

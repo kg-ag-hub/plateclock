@@ -111,21 +111,21 @@ export function HistoryView({
 
   return (
     <div
-      className={`px-4 md:px-6 ${
-        embedded ? 'pt-2' : 'pt-5 md:pt-7'
-      } pb-28 md:pb-12 max-w-[1080px] mx-auto space-y-5`}
+      className={`px-3 sm:px-4 md:px-6 ${
+        embedded ? 'pt-1 sm:pt-2' : 'pt-3 sm:pt-5 md:pt-7'
+      } pb-24 md:pb-12 max-w-[1080px] mx-auto space-y-3 sm:space-y-5`}
     >
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.22em] text-accent">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className={`${embedded ? 'hidden sm:block' : ''} text-[10px] font-black uppercase tracking-[0.22em] text-accent`}>
             WORKOUT LOGBOOK • MOST RECENT FIRST
           </p>
-          <h1 className="font-display italic text-3xl md:text-4xl font-black uppercase leading-none text-white">
+          <h1 className="font-display italic text-2xl sm:text-3xl md:text-4xl font-black uppercase leading-none text-white">
             WORKOUT HISTORY
           </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {!embedded && (
             <button
               type="button"
@@ -139,65 +139,65 @@ export function HistoryView({
           <button
             type="button"
             onClick={onStartSessionTab}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[11px] font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
+            className="inline-flex items-center gap-1 rounded-lg sm:rounded-xl bg-accent px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
           >
-            <Play className="w-3.5 h-3.5 fill-current" />
+            <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
             New Session
           </button>
         </div>
       </div>
 
-      {/* Lifetime Summary KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-3 sm:p-4">
-          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#8E8E98]">
-            WORKOUTS LOGGED
+      {/* Compact Lifetime Summary KPI Strip (2x2 ultra-tight on mobile so recent sessions start above the fold!) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2">
+        <div className="rounded-xl sm:rounded-2xl border border-white/10 bg-[#121216] p-2.5 sm:p-4">
+          <p className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-[#8E8E98]">
+            WORKOUTS
           </p>
-          <p className="mt-1 font-display italic text-3xl font-black leading-none text-white">
+          <p className="mt-0.5 sm:mt-1 font-display italic text-2xl sm:text-3xl font-black leading-none text-white">
             {totals.count}
           </p>
-          <p className="mt-1 font-mono-num text-[10px] font-bold text-emerald-400">
-            {totals.weekCount} this week • {totals.totalSets.toLocaleString()} sets
+          <p className="mt-0.5 sm:mt-1 font-mono-num text-[9px] sm:text-[10px] font-bold text-emerald-400 truncate">
+            {totals.weekCount} this wk • {totals.totalSets.toLocaleString()} sets
           </p>
         </div>
 
-        <div className="rounded-2xl border border-accent/25 bg-[#121216] p-4">
-          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#8E8E98]">
-            TOTAL WEIGHT LIFTED
+        <div className="rounded-xl sm:rounded-2xl border border-accent/25 bg-[#121216] p-2.5 sm:p-4">
+          <p className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-[#8E8E98]">
+            TOTAL WEIGHT
           </p>
-          <p className="mt-1 font-display italic text-3xl font-black leading-none text-accent">
+          <p className="mt-0.5 sm:mt-1 font-display italic text-2xl sm:text-3xl font-black leading-none text-accent">
             {totals.totalWeight.toLocaleString()}
           </p>
-          <p className="mt-1 font-mono-num text-[10px] font-bold text-[#8E8E98]">
-            {unit} cumulative tonnage
+          <p className="mt-0.5 sm:mt-1 font-mono-num text-[9px] sm:text-[10px] font-bold text-[#8E8E98]">
+            {unit} lifted
           </p>
         </div>
 
         <div
-          className="rounded-2xl border border-white/10 bg-[#121216] p-4"
+          className="rounded-xl sm:rounded-2xl border border-white/10 bg-[#121216] p-2.5 sm:p-4"
           title="Net active calories burned above resting metabolism"
         >
-          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#8E8E98]">
-            ACTIVE CALORIES BURNED
+          <p className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-[#8E8E98]">
+            ACTIVE BURN
           </p>
-          <p className="mt-1 font-display italic text-3xl font-black leading-none text-[#FF6B6B]">
+          <p className="mt-0.5 sm:mt-1 font-display italic text-2xl sm:text-3xl font-black leading-none text-[#FF6B6B]">
             ~{totals.totalCalories.toLocaleString()}
           </p>
-          <p className="mt-1 font-mono-num text-[10px] font-bold text-[#8E8E98]">
-            extra kcal above rest
+          <p className="mt-0.5 sm:mt-1 font-mono-num text-[9px] sm:text-[10px] font-bold text-[#8E8E98]">
+            extra kcal
           </p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-4">
-          <p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#8E8E98]">
-            TOTAL TRAINING TIME
+        <div className="rounded-xl sm:rounded-2xl border border-white/10 bg-[#121216] p-2.5 sm:p-4">
+          <p className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-[#8E8E98]">
+            TIME TRAINED
           </p>
-          <p className="mt-1 font-display italic text-3xl font-black leading-none text-white">
+          <p className="mt-0.5 sm:mt-1 font-display italic text-2xl sm:text-3xl font-black leading-none text-white">
             {formatTotalTrainingTime(totals.totalSeconds)}
           </p>
-          <p className="mt-1 font-mono-num text-[10px] font-bold text-[#8E8E98]">
+          <p className="mt-0.5 sm:mt-1 font-mono-num text-[9px] sm:text-[10px] font-bold text-[#8E8E98]">
             {totals.count > 0
-              ? `~${Math.round(totals.totalSeconds / 60 / totals.count)}m avg/session`
+              ? `~${Math.round(totals.totalSeconds / 60 / totals.count)}m avg`
               : 'tracked live'}
           </p>
         </div>
@@ -219,7 +219,7 @@ export function HistoryView({
                 key={opt.id}
                 type="button"
                 onClick={() => setFilter(opt.id)}
-                className={`rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition-all ${
+                className={`flex-1 sm:flex-initial shrink-0 rounded-lg px-2.5 sm:px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition-all ${
                   filter === opt.id
                     ? 'bg-accent text-accent-ink'
                     : 'text-[#8E8E98] hover:text-white'
@@ -229,7 +229,7 @@ export function HistoryView({
               </button>
             ))}
           </div>
-          <span className="text-[11px] font-semibold text-[#7A7A86]">
+          <span className="hidden sm:inline text-[11px] font-semibold text-[#7A7A86]">
             Tap any workout to expand full set-by-set details
           </span>
         </div>

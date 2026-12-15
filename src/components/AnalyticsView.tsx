@@ -229,7 +229,7 @@ function ExerciseVolumeChart({
       : null;
 
   return (
-    <div className="rounded-3xl border border-white/10 bg-[#121216] p-4 flex flex-col justify-between gap-3 hover:border-white/20 transition-colors">
+    <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#121216] p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3 hover:border-white/20 transition-colors">
       {/* Header Row: Stick Figure + Title + Effort/Trend Badge */}
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -746,11 +746,11 @@ export function AnalyticsView({
   }, [exerciseSeriesList, muscleFilter, searchQuery]);
 
   return (
-    <div className="px-4 md:px-6 pt-5 md:pt-7 pb-28 md:pb-12 max-w-[1080px] mx-auto space-y-5">
+    <div className="px-3 sm:px-4 md:px-6 pt-3 sm:pt-5 md:pt-7 pb-24 md:pb-12 max-w-[1080px] mx-auto space-y-3 sm:space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="hidden sm:flex items-center gap-2">
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-accent">
               PlateClock PRO • VOLUME ANALYTICS
             </p>
@@ -758,66 +758,66 @@ export function AnalyticsView({
               PRO
             </span>
           </div>
-          <h1 className="font-display italic text-3xl md:text-4xl font-black uppercase leading-none text-white">
-            EXERCISE VOLUME GRAPHS
+          <h1 className="font-display italic text-2xl sm:text-3xl md:text-4xl font-black uppercase leading-none text-white">
+            VOLUME GRAPHS
           </h1>
         </div>
         <button
           type="button"
           onClick={onStartSessionTab}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[11px] font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg sm:rounded-xl bg-accent px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
         >
-          <Play className="w-3.5 h-3.5 fill-current" />
+          <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
           Log Session
         </button>
       </div>
 
-      {/* Top KPI Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-3 sm:p-4">
-          <p className="text-[9px] font-black uppercase tracking-[0.16em] text-[#8E8E98]">
-            EXERCISES TRACKED
+      {/* Compact Top KPI Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2.5">
+        <div className="rounded-xl sm:rounded-2xl border border-white/10 bg-[#121216] p-2.5 sm:p-4">
+          <p className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.14em] text-[#8E8E98]">
+            EXERCISES
           </p>
-          <p className="mt-1 font-display italic text-3xl font-black leading-none text-white">
+          <p className="mt-0.5 sm:mt-1 font-display italic text-2xl sm:text-3xl font-black leading-none text-white">
             {exerciseSeriesList.length}
           </p>
-          <p className="mt-1 font-mono-num text-[10px] font-bold text-[#8E8E98]">
+          <p className="hidden sm:block mt-1 font-mono-num text-[10px] font-bold text-[#8E8E98]">
             individual volume charts
           </p>
         </div>
 
-        <div className="rounded-2xl border border-accent/25 bg-[#121216] p-3 sm:p-4">
-          <p className="text-[9px] font-black uppercase tracking-[0.16em] text-[#8E8E98]">
-            AVG SESSION VOLUME
+        <div className="rounded-xl sm:rounded-2xl border border-accent/25 bg-[#121216] p-2.5 sm:p-4">
+          <p className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.14em] text-[#8E8E98]">
+            AVG SESSION VOL
           </p>
-          <p className="mt-1 font-display italic text-3xl font-black leading-none text-accent">
+          <p className="mt-0.5 sm:mt-1 font-display italic text-2xl sm:text-3xl font-black leading-none text-accent">
             {avgSessionVol.toLocaleString()}
           </p>
-          <p className="mt-1 font-mono-num text-[10px] font-bold text-[#8E8E98]">
-            {unit} per lifting session
+          <p className="mt-0.5 sm:mt-1 font-mono-num text-[9px] sm:text-[10px] font-bold text-[#8E8E98]">
+            {unit} / session
           </p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-3 sm:p-4">
-          <p className="text-[9px] font-black uppercase tracking-[0.16em] text-[#8E8E98]">
-            PEAK SESSION VOLUME
+        <div className="rounded-xl sm:rounded-2xl border border-white/10 bg-[#121216] p-2.5 sm:p-4">
+          <p className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.14em] text-[#8E8E98]">
+            PEAK SESSION
           </p>
-          <p className="mt-1 font-display italic text-3xl font-black leading-none text-emerald-400">
+          <p className="mt-0.5 sm:mt-1 font-display italic text-2xl sm:text-3xl font-black leading-none text-emerald-400">
             {bestSessionVol.toLocaleString()}
           </p>
-          <p className="mt-1 font-mono-num text-[10px] font-bold text-[#8E8E98]">
-            {unit} single-day record
+          <p className="mt-0.5 sm:mt-1 font-mono-num text-[9px] sm:text-[10px] font-bold text-[#8E8E98]">
+            {unit} record
           </p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-[#121216] p-3 sm:p-4">
-          <p className="text-[9px] font-black uppercase tracking-[0.16em] text-[#8E8E98]">
-            LIFTING SESSIONS
+        <div className="rounded-xl sm:rounded-2xl border border-white/10 bg-[#121216] p-2.5 sm:p-4">
+          <p className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.14em] text-[#8E8E98]">
+            LIFT SESSIONS
           </p>
-          <p className="mt-1 font-display italic text-3xl font-black leading-none text-white">
+          <p className="mt-0.5 sm:mt-1 font-display italic text-2xl sm:text-3xl font-black leading-none text-white">
             {liftingSessions.length}
           </p>
-          <p className="mt-1 font-mono-num text-[10px] font-bold text-[#8E8E98]">
+          <p className="hidden sm:block mt-1 font-mono-num text-[10px] font-bold text-[#8E8E98]">
             {liftingSessions.length < 2
               ? 'log 1 more to chart trends'
               : 'trending over time'}
@@ -825,25 +825,25 @@ export function AnalyticsView({
         </div>
       </div>
 
-      {/* Overall Total Session Weight Trend (appears when 1+ lifting sessions logged) */}
+      {/* Overall Total Session Weight Trend (swipeable single row on mobile so it never stacks tall!) */}
       {liftingSessions.length > 0 && (
-        <div className="rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#121216] p-3 sm:p-5 space-y-2.5 sm:space-y-3">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-                <Activity className="w-3.5 h-3.5" />
-                OVERALL SESSION TONNAGE
+              <p className="inline-flex items-center gap-1.5 text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] text-accent">
+                <Activity className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                SESSION TONNAGE
               </p>
-              <h2 className="font-display italic text-xl sm:text-2xl font-black uppercase text-white">
-                TOTAL WEIGHT PER WORKOUT SESSION
+              <h2 className="font-display italic text-lg sm:text-2xl font-black uppercase text-white leading-tight">
+                TOTAL WEIGHT PER SESSION
               </h2>
             </div>
-            <span className="font-mono-num text-xs font-bold text-[#8E8E98]">
-              Last {Math.min(12, liftingSessions.length)} sessions
+            <span className="font-mono-num text-[10px] sm:text-xs font-bold text-[#8E8E98]">
+              Last {Math.min(12, liftingSessions.length)}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 items-end pt-2">
+          <div className="flex flex-nowrap overflow-x-auto sm:grid sm:grid-cols-4 md:grid-cols-6 gap-2 items-end pt-1 pb-0.5">
             {liftingSessions.slice(-12).map((s) => {
               const pct = bestSessionVol > 0 ? Math.max(18, Math.round((s.totalVolume / bestSessionVol) * 100)) : 20;
               const dateShort = new Date(s.completedAt).toLocaleDateString(undefined, {
@@ -855,7 +855,7 @@ export function AnalyticsView({
               return (
                 <div
                   key={s.id}
-                  className="rounded-2xl border border-white/8 bg-[#0C0C11] p-2.5 flex flex-col justify-between gap-2"
+                  className="min-w-[110px] sm:min-w-0 shrink-0 rounded-xl sm:rounded-2xl border border-white/8 bg-[#0C0C11] p-2 sm:p-2.5 flex flex-col justify-between gap-1.5 sm:gap-2"
                 >
                   <div className="flex items-center justify-between text-[9px] font-bold text-[#8E8E98]">
                     <span>{dateShort}</span>
@@ -923,33 +923,31 @@ export function AnalyticsView({
         </div>
       )}
 
-      {/* Muscle Filter + Search Bar + Effort Bar Color Key */}
+      {/* Muscle Filter + Search Bar + Single-Row Effort Bar Color Key */}
       {exerciseSeriesList.length > 0 && (
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/8 bg-[#101015] px-3.5 py-2 text-[10px] font-extrabold uppercase tracking-wider text-[#9A9AA6]">
-            <span className="text-white/75">BAR EFFORT KEY:</span>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" />
-                Easy
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-accent">
-                <span className="h-2.5 w-2.5 rounded-sm bg-accent" />
-                Medium
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[#FF6B6B]">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[#FF4D5E]" />
-                Challenging
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[#A8B3C5]">
-                <span className="h-2.5 w-2.5 rounded-sm bg-[#7B879B]" />
-                Unrated
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-[#8E8E98]">
-                <span className="h-2.5 w-2.5 rounded-sm border border-dashed border-white/45" />
-                5-Wk Plan
-              </span>
-            </div>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2.5 overflow-x-auto rounded-xl sm:rounded-2xl border border-white/8 bg-[#101015] px-3 py-1.5 text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider text-[#9A9AA6]">
+            <span className="shrink-0 text-white/75">KEY:</span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-emerald-400">
+              <span className="h-2 w-2 rounded-sm bg-emerald-400" />
+              Easy
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-accent">
+              <span className="h-2 w-2 rounded-sm bg-accent" />
+              Med
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[#FF6B6B]">
+              <span className="h-2 w-2 rounded-sm bg-[#FF4D5E]" />
+              Hard
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[#A8B3C5]">
+              <span className="h-2 w-2 rounded-sm bg-[#7B879B]" />
+              Unrated
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[#8E8E98]">
+              <span className="h-2 w-2 rounded-sm border border-dashed border-white/45" />
+              5-Wk Plan
+            </span>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
