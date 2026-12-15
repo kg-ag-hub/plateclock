@@ -12,8 +12,52 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta
       name="description"
-      content="PlateClock — High-intensity strength logger, auto-rest interval clock, and AI progressive-overload coach."
+      content="PlateClock is a 100% ad-free strength workout tracker, auto-rest interval clock, barbell plate calculator, group fitness class log, and AI strength coach."
     />
+    <link rel="canonical" href="https://plateclock.org/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PlateClock" />
+    <meta property="og:url" content="https://plateclock.org/" />
+    <meta property="og:title" content="PlateClock — Ad-Free Strength, Rest Clock &amp; Group Class Tracker" />
+    <meta
+      property="og:description"
+      content="Log lifts in seconds, auto-fire rest timers between sets, calculate barbell plates, check in to group fitness classes, and level up on the leaderboard."
+    />
+    <meta property="og:image" content="https://plateclock.org/og-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PlateClock — Strength Tracker, Rest Clock, Plate Calculator &amp; Group Class Log" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="PlateClock — Ad-Free Strength, Rest Clock &amp; Group Class Tracker" />
+    <meta
+      name="twitter:description"
+      content="Track lifts, auto-rest timers, barbell plates, group fitness classes &amp; AI strength coaching — 100% ad-free."
+    />
+    <meta name="twitter:image" content="https://plateclock.org/og-card.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "PlateClock",
+        "url": "https://plateclock.org/",
+        "applicationCategory": "HealthApplication",
+        "operatingSystem": "Web, iOS, Android",
+        "description": "100% ad-free strength training logger, automatic rest interval timer, barbell plate calculator, group fitness class tracker, volume analytics, and AI progressive-overload coach.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "Live Strength & Set Logger",
+          "Automatic Rest Interval Clock with Audio & Lock-Screen Alerts",
+          "Interactive Barbell & Plate Calculator",
+          "Group Fitness Class Check-In & Active Calorie Estimator",
+          "Per-Exercise Volume Graphs & 5-Week Plan Projections",
+          "AI Strength Coach & Circuit Leaderboard"
+        ]
+      }
+    </script>
     <link rel="manifest" href="/manifest.webmanifest?v=3" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2" />
     <link rel="apple-touch-icon" href="/icon-maskable-192.png?v=2" />
@@ -27,6 +71,17 @@
   </head>
   <body class="bg-[#09090B] text-[#F5F5F7] antialiased selection:bg-accent selection:text-accent-ink">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:720px;margin:40px auto;padding:24px;font-family:system-ui,sans-serif;color:#f5f5f7">
+        <h1>PlateClock — Ad-Free Strength Tracker, Auto-Rest Clock &amp; Group Class Log</h1>
+        <p>Log weightlifting sets, fire automatic rest timers between sets, calculate barbell plates, check in to group fitness classes, and track per-exercise volume analytics with AI strength coaching.</p>
+        <ul>
+          <li><a href="/plate-calculator/" style="color:#ffb800">Free Barbell Plate Calculator (lbs &amp; kg)</a></li>
+          <li><a href="/rest-timer/" style="color:#ffb800">Free Gym Rest Timer &amp; Lifting Interval Clock</a></li>
+          <li><a href="/group-class-calories/" style="color:#ffb800">Group Fitness Class Active Calorie Calculator</a></li>
+        </ul>
+      </main>
+    </noscript>
     <script>
       // Auto-recover once if a stale cached index.html references an old deployed JS chunk
       window.addEventListener(

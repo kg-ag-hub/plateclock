@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Group Fitness Class Active Calorie Calculator (HIIT, Spin, Pilates, Yoga) — PlateClock</title>
+    <meta
+      name="description"
+      content="Estimate net active calories burned (excluding resting BMR) for HIIT, indoor cycling/spin, strength classes, Pilates reformer, yoga, barre, and boxing based on duration, effort, and body weight."
+    />
+    <link rel="canonical" href="https://plateclock.org/group-class-calories/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://plateclock.org/group-class-calories/" />
+    <meta property="og:title" content="Group Class Active Calorie Calculator — PlateClock" />
+    <meta
+      property="og:description"
+      content="Calculate realistic net active calories burned in HIIT, Spin, Strength, Pilates, Yoga, and Boxing classes — 100% free & ad-free."
+    />
+    <meta property="og:image" content="https://plateclock.org/og-card.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,900;1,900&family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@600;800&display=swap"
+      rel="stylesheet"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "PlateClock Group Class Active Calorie Calculator",
+        "url": "https://plateclock.org/group-class-calories/",
+        "applicationCategory": "HealthApplication",
+        "operatingSystem": "Web, iOS, Android",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "Free net active calorie calculator for group fitness classes including HIIT, Spin, Strength, Pilates, Yoga, and Boxing."
+      }
+    </script>
+    <style>
+      :root { --bg: #09090b; --card: #121216; --gold: #ffb800; --ink: #09090b; --text: #f5f5f7; --muted: #9a9aa6; --border: rgba(255,255,255,0.1); }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; line-height: 1.5; }
+      a { color: var(--gold); text-decoration: none; }
+      .wrap { max-width: 820px; margin: 0 auto; padding: 24px 18px 64px; }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
+      .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 800; font-size: 18px; }
+      .brand-dot { width: 34px; height: 34px; border-radius: 10px; background: var(--gold); display: inline-flex; align-items: center; justify-content: center; }
+      .cta-sm { background: var(--gold); color: var(--ink); font-weight: 800; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; padding: 10px 14px; border-radius: 12px; }
+      .kicker { color: var(--gold); font-size: 11px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; margin: 0 0 6px; }
+      h1 { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 900; text-transform: uppercase; font-size: clamp(34px, 7vw, 52px); line-height: 0.96; margin: 0 0 12px; }
+      .lead { color: var(--muted); font-size: 15px; margin: 0 0 24px; max-width: 640px; }
+      .card { background: var(--card); border: 1px solid var(--border); border-radius: 24px; padding: 22px; margin-bottom: 20px; }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+      @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+      label { display: block; font-size: 10px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+      input, select { width: 100%; background: #0c0c10; border: 1px solid rgba(255,255,255,0.14); color: #fff; border-radius: 12px; padding: 12px 14px; font-family: 'Inter', sans-serif; font-size: 15px; font-weight: 700; }
+      .effort-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+      .effort-btn { background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: #fff; font-weight: 800; font-size: 12px; text-transform: uppercase; padding: 12px 8px; border-radius: 12px; cursor: pointer; }
+      .effort-btn.active { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+      .out { background: #0b0b0f; border: 1px solid rgba(255,184,0,0.28); border-radius: 18px; padding: 20px; margin-top: 18px; text-align: center; }
+      .kcal { font-family: 'JetBrains Mono', monospace; font-size: 42px; font-weight: 800; color: var(--gold); line-height: 1.1; }
+      .sub { font-size: 13px; color: #c4c4cc; margin-top: 6px; }
+      .cta-box { background: linear-gradient(135deg, rgba(255,184,0,0.16), rgba(18,18,22,0.95)); border: 1px solid rgba(255,184,0,0.4); border-radius: 24px; padding: 24px; text-align: center; margin: 28px 0; }
+      .cta-btn { display: inline-block; background: var(--gold); color: var(--ink); font-family: 'Barlow Condensed', sans-serif; font-size: 22px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; padding: 14px 28px; border-radius: 14px; margin-top: 10px; }
+      h2 { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-size: 28px; text-transform: uppercase; margin: 24px 0 8px; }
+      p { color: #c4c4cc; font-size: 14px; }
+      .nav-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="/">
+          <span class="brand-dot"><img src="/icon.svg" alt="PlateClock" width="24" height="24" /></span>
+          PlateClock
+        </a>
+        <a class="cta-sm" href="/">Open Full App →</a>
+      </header>
+
+      <p class="kicker">NET ACTIVE CALORIES (EXCLUDES RESTING BMR)</p>
+      <h1>GROUP CLASS CALORIE CALCULATOR</h1>
+      <p class="lead">
+        Most calculators inflate numbers by counting calories you would have burned sitting on the couch. This tool estimates <strong>extra active calories burned</strong> from your studio class.
+      </p>
+
+      <div class="card">
+        <div>
+          <label for="classType">Class Style</label>
+          <select id="classType">
+            <option value="8.8">Full-Body HIIT / Bootcamp (50m typical)</option>
+            <option value="8.5">Indoor Cycling / Spin (45m typical)</option>
+            <option value="6.4">Full-Body Strength / Sculpt Class (50m typical)</option>
+            <option value="8.2">Cardio Boxing / Kickboxing (45m typical)</option>
+            <option value="7.8">Rowing / Athletic Conditioning (45m typical)</option>
+            <option value="4.2">Pilates Reformer / Mat (50m typical)</option>
+            <option value="4.6">Barre / Sculpt &amp; Tone (50m typical)</option>
+            <option value="3.8">Power Yoga / Vinyasa Flow (60m typical)</option>
+          </select>
+        </div>
+
+        <div class="grid2">
+          <div>
+            <label for="minutes">Duration (Minutes)</label>
+            <input id="minutes" type="number" inputmode="numeric" value="50" min="10" max="180" />
+          </div>
+          <div>
+            <label for="bw">Body Weight (lbs)</label>
+            <input id="bw" type="number" inputmode="numeric" value="150" min="70" max="400" />
+          </div>
+        </div>
+
+        <div style="margin-top: 14px">
+          <label>How Hard Did You Push?</label>
+          <div class="effort-row">
+            <button type="button" class="effort-btn" data-mult="0.82">Easy</button>
+            <button type="button" class="effort-btn active" data-mult="1.0">Medium</button>
+            <button type="button" class="effort-btn" data-mult="1.18">Challenging</button>
+          </div>
+        </div>
+
+        <div class="out">
+          <div class="kcal" id="kcalOut">~440 kcal</div>
+          <div class="sub">Estimated <strong>Active Calories</strong> burned above resting metabolism</div>
+        </div>
+      </div>
+
+      <div class="cta-box">
+        <p class="kicker">TRACK CLASSES + WEIGHTS IN ONE CALENDAR</p>
+        <h2 style="margin-top: 0">1-TAP GROUP CLASS CHECK-IN IN PLATECLOCK</h2>
+        <p style="max-width: 520px; margin: 0 auto">
+          Check in to HIIT, Spin, Pilates, Yoga, or Strength classes in 5 seconds, optionally enter your watch Active Calories, and earn XP alongside lifters on the Leaderboard.
+        </p>
+        <a class="cta-btn" href="/">Log Your Classes Free →</a>
+      </div>
+
+      <h2>Active Calories vs. Total Calories</h2>
+      <p>
+        Apple Watch and Garmin separate <strong>Active Calories</strong> (extra energy burned because of exercise) from <strong>Total Calories</strong> (Active + your resting Basal Metabolic Rate). PlateClock uses net active METs (<code>MET − 1.0</code>) so your numbers stay honest and match your fitness watch closely.
+      </p>
+
+      <nav class="nav-links" aria-label="PlateClock Tools">
+        <a href="/">PlateClock App</a>
+        <a href="/plate-calculator/">Free Barbell Plate Calculator</a>
+        <a href="/rest-timer/">Free Gym Rest Timer</a>
+      </nav>
+    </div>
+
+    <script>
+      let mult = 1.0;
+      const classEl = document.getElementById('classType');
+      const minsEl = document.getElementById('minutes');
+      const bwEl = document.getElementById('bw');
+      const outEl = document.getElementById('kcalOut');
+
+      function calc() {
+        const met = parseFloat(classEl.value) || 6.5;
+        const mins = Math.max(5, Math.min(240, parseFloat(minsEl.value) || 45));
+        const bwLbs = Math.max(60, Math.min(450, parseFloat(bwEl.value) || 150));
+        const kg = bwLbs / 2.20462;
+        const netMet = Math.max(1.2, (met - 1.0) * mult);
+        const kcal = Math.round((netMet * 3.5 * kg / 200) * mins);
+        outEl.textContent = `~${kcal} active kcal`;
+      }
+
+      classEl.addEventListener('change', calc);
+      minsEl.addEventListener('input', calc);
+      bwEl.addEventListener('input', calc);
+      document.querySelectorAll('.effort-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.effort-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          mult = parseFloat(btn.dataset.mult);
+          calc();
+        });
+      });
+      calc();
+    </script>
+  </body>
+</html>

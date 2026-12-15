@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Free Barbell Plate Calculator (lbs &amp; kg) — PlateClock</title>
+    <meta
+      name="description"
+      content="Instantly calculate which barbell plates to load per side for any target weight in lbs or kg. Supports 45 lb Olympic bars, 35 lb women's bars, EZ curl bars, and trap bars — 100% free and ad-free."
+    />
+    <link rel="canonical" href="https://plateclock.org/plate-calculator/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://plateclock.org/plate-calculator/" />
+    <meta property="og:title" content="Free Barbell Plate Calculator (lbs &amp; kg) — PlateClock" />
+    <meta
+      property="og:description"
+      content="Calculate exact barbell plates per side in seconds. Supports Olympic, Women's, EZ Curl, and Trap bars — 100% ad-free."
+    />
+    <meta property="og:image" content="https://plateclock.org/og-card.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,900;1,900&family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@600;800&display=swap"
+      rel="stylesheet"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "PlateClock Barbell Plate Calculator",
+        "url": "https://plateclock.org/plate-calculator/",
+        "applicationCategory": "HealthApplication",
+        "operatingSystem": "Web, iOS, Android",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "Free online barbell plate loading calculator in pounds and kilograms with visual plate breakdown per side."
+      }
+    </script>
+    <style>
+      :root { --bg: #09090b; --card: #121216; --gold: #ffb800; --ink: #09090b; --text: #f5f5f7; --muted: #9a9aa6; --border: rgba(255,255,255,0.1); }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; line-height: 1.5; }
+      a { color: var(--gold); text-decoration: none; }
+      .wrap { max-width: 820px; margin: 0 auto; padding: 24px 18px 64px; }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
+      .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 800; font-size: 18px; }
+      .brand-dot { width: 34px; height: 34px; border-radius: 10px; background: var(--gold); display: inline-flex; align-items: center; justify-content: center; }
+      .cta-sm { background: var(--gold); color: var(--ink); font-weight: 800; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; padding: 10px 14px; border-radius: 12px; }
+      .kicker { color: var(--gold); font-size: 11px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; margin: 0 0 6px; }
+      h1 { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 900; text-transform: uppercase; font-size: clamp(36px, 7vw, 54px); line-height: 0.96; margin: 0 0 12px; }
+      .lead { color: var(--muted); font-size: 15px; margin: 0 0 24px; max-width: 640px; }
+      .card { background: var(--card); border: 1px solid var(--border); border-radius: 24px; padding: 20px; margin-bottom: 20px; }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+      label { display: block; font-size: 10px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+      input, select { width: 100%; background: #0c0c10; border: 1px solid rgba(255,255,255,0.14); color: #fff; border-radius: 12px; padding: 12px 14px; font-family: 'JetBrains Mono', monospace; font-size: 18px; font-weight: 800; }
+      .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+      .pill { background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: #fff; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 800; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+      .pill.active, .pill:hover { border-color: var(--gold); color: var(--gold); }
+      .bar-stage { background: #0b0b0f; border: 1px solid rgba(255,184,0,0.25); border-radius: 18px; padding: 26px 14px; margin-top: 18px; text-align: center; }
+      .barbell { display: flex; align-items: center; justify-content: center; min-height: 92px; gap: 3px; }
+      .sleeve { width: 42px; height: 10px; background: #9ca3af; border-radius: 4px; }
+      .shaft { width: 110px; height: 10px; background: #d4d4d8; border-radius: 3px; }
+      .collar { width: 8px; height: 28px; background: #f5f5f7; border-radius: 2px; }
+      .plate { width: 15px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 900; color: #09090b; writing-mode: vertical-rl; }
+      .result-big { font-family: 'JetBrains Mono', monospace; font-size: 28px; font-weight: 800; color: var(--gold); margin: 14px 0 4px; }
+      .result-sub { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #d4d4dc; }
+      .cta-box { background: linear-gradient(135deg, rgba(255,184,0,0.16), rgba(18,18,22,0.95)); border: 1px solid rgba(255,184,0,0.4); border-radius: 24px; padding: 24px; text-align: center; margin: 28px 0; }
+      .cta-btn { display: inline-block; background: var(--gold); color: var(--ink); font-family: 'Barlow Condensed', sans-serif; font-size: 22px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; padding: 14px 28px; border-radius: 14px; margin-top: 10px; }
+      h2 { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-size: 28px; text-transform: uppercase; margin: 24px 0 8px; }
+      p { color: #c4c4cc; font-size: 14px; }
+      .nav-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href="/">
+          <span class="brand-dot"><img src="/icon.svg" alt="PlateClock" width="24" height="24" /></span>
+          PlateClock
+        </a>
+        <a class="cta-sm" href="/">Open Full App →</a>
+      </header>
+
+      <p class="kicker">FREE GYM UTILITY • 100% AD-FREE</p>
+      <h1>BARBELL PLATE CALCULATOR</h1>
+      <p class="lead">
+        Enter your target weight and bar type to see the exact plates to load on each side — built into every exercise inside PlateClock.
+      </p>
+
+      <div class="card">
+        <div class="grid2">
+          <div>
+            <label for="targetWeight">Target Total Weight</label>
+            <input id="targetWeight" type="number" inputmode="decimal" value="225" min="0" step="5" />
+          </div>
+          <div>
+            <label for="barType">Bar Type &amp; Unit</label>
+            <select id="barType">
+              <option value="45|lbs">Olympic Barbell — 45 lbs</option>
+              <option value="35|lbs">Women's Barbell — 35 lbs</option>
+              <option value="25|lbs">EZ Curl Bar — 25 lbs</option>
+              <option value="55|lbs">Hex / Trap Bar — 55 lbs</option>
+              <option value="20|kg">Olympic Barbell — 20 kg</option>
+              <option value="15|kg">Women's Barbell — 15 kg</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="presets" id="presets">
+          <button type="button" class="pill" data-w="95">95</button>
+          <button type="button" class="pill" data-w="135">135</button>
+          <button type="button" class="pill" data-w="185">185</button>
+          <button type="button" class="pill active" data-w="225">225</button>
+          <button type="button" class="pill" data-w="275">275</button>
+          <button type="button" class="pill" data-w="315">315</button>
+          <button type="button" class="pill" data-w="405">405</button>
+        </div>
+
+        <div class="bar-stage">
+          <div class="barbell" id="barbell"></div>
+          <div class="result-big" id="totalText">225 lbs</div>
+          <div class="result-sub" id="perSideText">Each side: 2 × 45 lbs (90 lbs per side)</div>
+        </div>
+      </div>
+
+      <div class="cta-box">
+        <p class="kicker">USE THIS INSIDE YOUR LIVE WORKOUTS</p>
+        <h2 style="margin-top: 0">PLATE CALC + AUTO-REST CLOCK ON EVERY LIFT</h2>
+        <p style="max-width: 520px; margin: 0 auto">
+          PlateClock puts this barbell calculator right on each exercise card, automatically starts your rest clock between sets, tracks volume graphs, and logs group classes — completely ad-free.
+        </p>
+        <a class="cta-btn" href="/">Launch PlateClock Free →</a>
+      </div>
+
+      <h2>How to Load Standard Barbell Weights (45 lb Bar)</h2>
+      <p>
+        Quick reference for a standard 45 lb Olympic barbell: <strong>135 lbs</strong> = one 45 per side •
+        <strong>185 lbs</strong> = 45 + 25 per side • <strong>225 lbs</strong> = two 45s per side •
+        <strong>275 lbs</strong> = two 45s + 25 per side • <strong>315 lbs</strong> = three 45s per side.
+      </p>
+
+      <nav class="nav-links" aria-label="PlateClock Tools">
+        <a href="/">PlateClock App</a>
+        <a href="/rest-timer/">Free Gym Rest Timer</a>
+        <a href="/group-class-calories/">Group Class Calorie Calculator</a>
+      </nav>
+    </div>
+
+    <script>
+      const PLATES_LBS = [45, 35, 25, 10, 5, 2.5];
+      const PLATES_KG = [25, 20, 15, 10, 5, 2.5, 1.25];
+      const COLORS = { 45: '#ffb800', 35: '#38bdf8', 25: '#10b981', 20: '#38bdf8', 15: '#ffb800', 10: '#f5f5f7', 5: '#a1a1aa', 2.5: '#fb7185', 1.25: '#94a3b8' };
+      const HEIGHTS = { 45: 84, 35: 76, 25: 68, 20: 84, 15: 74, 10: 56, 5: 46, 2.5: 38, 1.25: 34 };
+
+      const weightInput = document.getElementById('targetWeight');
+      const barSelect = document.getElementById('barType');
+      const barbellEl = document.getElementById('barbell');
+      const totalEl = document.getElementById('totalText');
+      const perSideEl = document.getElementById('perSideText');
+
+      function render() {
+        const [barStr, unit] = barSelect.value.split('|');
+        const barW = parseFloat(barStr);
+        const target = Math.max(0, parseFloat(weightInput.value) || 0);
+        const avail = unit === 'kg' ? PLATES_KG : PLATES_LBS;
+        let remPerSide = Math.max(0, (target - barW) / 2);
+        const sidePlates = [];
+        for (const p of avail) {
+          while (remPerSide + 0.001 >= p && sidePlates.length < 10) {
+            sidePlates.push(p);
+            remPerSide = Math.round((remPerSide - p) * 100) / 100;
+          }
+        }
+        const loadedPerSide = sidePlates.reduce((a, b) => a + b, 0);
+        const actualTotal = Math.round((barW + loadedPerSide * 2) * 100) / 100;
+
+        const plateHtml = (list) =>
+          list
+            .map((p) => `<span class="plate" style="height:${HEIGHTS[p] || 48}px;background:${COLORS[p] || '#ffb800'}">${p}</span>`)
+            .join('');
+
+        barbellEl.innerHTML =
+          '<span class="sleeve"></span>' +
+          plateHtml([...sidePlates].reverse()) +
+          '<span class="collar"></span><span class="shaft"></span><span class="collar"></span>' +
+          plateHtml(sidePlates) +
+          '<span class="sleeve"></span>';
+
+        totalEl.textContent = `${actualTotal} ${unit}`;
+        if (sidePlates.length === 0) {
+          perSideEl.textContent = `Empty bar (${barW} ${unit}) — no plates needed`;
+        } else {
+          const counts = new Map();
+          for (const p of sidePlates) counts.set(p, (counts.get(p) || 0) + 1);
+          const summary = Array.from(counts.entries())
+            .map(([p, c]) => `${c} × ${p}`)
+            .join(' + ');
+          perSideEl.textContent = `Each side: ${summary} ${unit} (${loadedPerSide} ${unit}/side)`;
+        }
+      }
+
+      weightInput.addEventListener('input', render);
+      barSelect.addEventListener('change', render);
+      document.querySelectorAll('#presets .pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#presets .pill').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          weightInput.value = btn.dataset.w;
+          render();
+        });
+      });
+      render();
+    </script>
+  </body>
+</html>
