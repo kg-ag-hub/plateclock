@@ -208,6 +208,10 @@ export function HomeView({
       <div className="rounded-3xl border border-accent/30 bg-[#121216] p-5 studio-stripes">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-1.5">
+              <h1 className="truncate font-display italic text-3xl md:text-4xl font-black uppercase leading-none text-white">
+                {displayTitle ? `WELCOME, ${displayTitle}` : 'WELCOME TO PlateClock'}
+              </h1>
+
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] font-black tracking-[0.22em] text-accent">
                   {profile.rankTitle}
@@ -218,10 +222,6 @@ export function HomeView({
                   </span>
                 )}
               </div>
-
-              <h1 className="truncate font-display italic text-3xl md:text-4xl font-black uppercase leading-none text-white">
-                {displayTitle ? `WELCOME, ${displayTitle}` : 'WELCOME TO PlateClock'}
-              </h1>
 
               {/* Level & XP Progress Strip (tap to open Fighter Card) */}
               <div className="flex flex-wrap items-center gap-3 pt-0.5">
