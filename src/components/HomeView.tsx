@@ -664,12 +664,22 @@ export function HomeView({
                                 : dateNumeric}
                             </span>
 
-                            {/* Desktop: clean icon or calendar date (DEC 16) instead of repeating WED + WEDNESDAY */}
+                            {/* Desktop: calendar date always visible (with check for done, X for skipped, month for upcoming) */}
                             <span className="hidden sm:inline-flex flex-col items-center justify-center leading-none">
                               {doneThisWeek ? (
-                                <Check className="w-4 h-4 stroke-[3.2]" />
+                                <>
+                                  <Check className="w-3 h-3 stroke-[3.5]" />
+                                  <span className="font-mono-num text-[12px] font-black leading-tight">
+                                    {dayDate.getDate()}
+                                  </span>
+                                </>
                               ) : isSkipped ? (
-                                <X className="w-4 h-4 stroke-[3.2]" />
+                                <>
+                                  <X className="w-3 h-3 stroke-[3.5]" />
+                                  <span className="font-mono-num text-[12px] font-black leading-tight">
+                                    {dayDate.getDate()}
+                                  </span>
+                                </>
                               ) : (
                                 <>
                                   <span className="text-[7px] font-black uppercase tracking-wider opacity-75">
