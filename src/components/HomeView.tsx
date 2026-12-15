@@ -203,17 +203,17 @@ export function HomeView({
   };
 
   return (
-    <div className="px-4 md:px-6 pt-5 md:pt-7 pb-28 md:pb-12 max-w-[1040px] mx-auto space-y-5">
-      {/* Clean Athlete Hero Banner (Avatar lives once in the top bar / sidebar to keep HOME crisp & pro) */}
-      <div className="rounded-3xl border border-accent/30 bg-[#121216] p-5 studio-stripes">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-1.5">
-              <h1 className="truncate font-display italic text-3xl md:text-4xl font-black uppercase leading-none text-white">
+    <div className="px-3 sm:px-4 md:px-6 pt-3 sm:pt-5 md:pt-7 pb-24 md:pb-12 max-w-[1040px] mx-auto space-y-3 sm:space-y-5">
+      {/* Clean Athlete Hero Banner (Compact mobile-first; avatar lives once in the top bar / sidebar) */}
+      <div className="rounded-2xl sm:rounded-3xl border border-accent/30 bg-[#121216] px-3.5 py-3 sm:p-5 studio-stripes">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
+          <div className="min-w-0 flex-1 space-y-1 sm:space-y-1.5">
+              <h1 className="truncate font-display italic text-2xl sm:text-3xl md:text-4xl font-black uppercase leading-none text-white">
                 {displayTitle ? `WELCOME, ${displayTitle}` : 'WELCOME TO PlateClock'}
               </h1>
 
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-black tracking-[0.22em] text-accent">
+                <span className="text-[10px] font-black tracking-[0.2em] text-accent">
                   {profile.rankTitle}
                 </span>
                 {!cloudUser && (
@@ -223,18 +223,18 @@ export function HomeView({
                 )}
               </div>
 
-              {/* Level & XP Progress Strip (tap to open Fighter Card) */}
-              <div className="flex flex-wrap items-center gap-3 pt-0.5">
+              {/* Level & XP Progress Strip (fits on 1 single line on mobile!) */}
+              <div className="flex items-center gap-1.5 sm:gap-3 pt-0.5">
                 <button
                   type="button"
                   onClick={onOpenProfile}
-                  className="flex items-center gap-2 flex-1 min-w-[160px] max-w-[260px] text-left group"
+                  className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0 max-w-[260px] text-left group"
                   title="Open Fighter Card & Avatar Roster"
                 >
                   <span className="font-mono-num text-[10px] font-black text-accent shrink-0 group-hover:underline">
                     LVL {profile.level}
                   </span>
-                  <div className="h-2 flex-1 rounded-full bg-white/10 overflow-hidden">
+                  <div className="h-1.5 sm:h-2 flex-1 min-w-[36px] rounded-full bg-white/10 overflow-hidden">
                     <div
                       className="h-full rounded-full bg-accent transition-all"
                       style={{ width: `${Math.max(6, xpPct)}%` }}
@@ -247,55 +247,63 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={onOpenBadges}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-extrabold text-white/85 hover:border-accent/45 hover:text-accent"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-1.5 sm:px-2 py-0.5 text-[10px] font-extrabold text-white/85 hover:border-accent/45 hover:text-accent"
+                  title="Badges"
                 >
                   <Award className="w-3 h-3 text-accent" />
-                  {profile.unlockedCount}/{profile.badges.length} Badges
+                  <span>
+                    {profile.unlockedCount}/{profile.badges.length}
+                    <span className="hidden sm:inline"> Badges</span>
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={onOpenLeaderboard}
-                  className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/10 px-2 py-0.5 text-[10px] font-extrabold text-accent hover:bg-accent hover:text-accent-ink transition-colors"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-accent/35 bg-accent/10 px-1.5 sm:px-2 py-0.5 text-[10px] font-extrabold text-accent hover:bg-accent hover:text-accent-ink transition-colors"
+                  title="Circuit Leaderboard"
                 >
                   <Trophy className="w-3 h-3" />
-                  Leaderboard
+                  <span className="sm:hidden">Ranks</span>
+                  <span className="hidden sm:inline">Leaderboard</span>
                 </button>
               </div>
           </div>
 
-          {/* Right Side: Account / Sync or Install Actions */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {!cloudUser && (
-              <>
+          {/* Right Side: Account / Sync or Install Actions (only rendered when visible so zero dead space on installed mobile PWA) */}
+          {(!cloudUser || showInstallButton) && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!cloudUser && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAuth('signin')}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-accent/45 bg-accent/12 px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAuth('signup')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    Save to Cloud
+                  </button>
+                </>
+              )}
+              {showInstallButton && (
                 <button
                   type="button"
-                  onClick={() => onOpenAuth('signin')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-accent/45 bg-accent/12 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
+                  onClick={handleInstallClick}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-accent/45 bg-accent/15 px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
-                  Sign In
+                  <Download className="w-3.5 h-3.5" />
+                  {isMobileDevice ? 'Install App' : 'Install App'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth('signup')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  Save to Cloud
-                </button>
-              </>
-            )}
-            {showInstallButton && (
-              <button
-                type="button"
-                onClick={handleInstallClick}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-accent/45 bg-accent/15 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
-              >
-                <Download className="w-3.5 h-3.5" />
-                {isMobileDevice ? 'Install App' : 'Install App'}
-              </button>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
 
         {showInstallButton && showInstallHelp && (
@@ -472,117 +480,141 @@ export function HomeView({
             </div>
           )}
 
-          {/* Full-Width Day-Centric Weekly Calendar (SUN–SAT hard-coded left, separate Workout dropdown right) */}
-          {routines.length > 0 && (
-            <div className="rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-                    {settings.planName || 'MY WORKOUT PLAN'}
-                  </p>
-                  <h2 className="font-display italic text-2xl sm:text-3xl font-black uppercase leading-none text-white">
-                    WEEKLY SCHEDULE
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={onOpenQuickLogClass}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/6 px-3 py-2 text-[11px] font-black uppercase tracking-wider text-white hover:border-accent/50 hover:text-accent active:scale-95"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-accent" />
-                  Log Class
-                </button>
-              </div>
+          {/* Full-Width Day-Centric Weekly Calendar (Mobile-first single-row per day so all 7 days fit on screen!) */}
+          {routines.length > 0 && (() => {
+            // Short, clean option labels (only add "(2)" if a plan has multiple workouts with the same title)
+            const seenTitleCounts = new Map<string, number>();
+            const routineOptionLabels = routines.map((opt) => {
+              const base = cleanWorkoutTitle(opt.name);
+              const key = base.toUpperCase();
+              const count = (seenTitleCounts.get(key) ?? 0) + 1;
+              seenTitleCounts.set(key, count);
+              return count === 1 ? base : `${base} (${count})`;
+            });
 
-              {/* Multi-Plan Switcher (appears automatically whenever 2+ plans are saved!) */}
-              {savedPlans.length > 1 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                  {savedPlans.map((plan) => {
-                    const isActive = plan.id === activePlanId;
-                    return (
-                      <button
-                        key={plan.id}
-                        type="button"
-                        onClick={() => {
-                          if (!isActive) onSelectPlan(plan.id);
-                        }}
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 ${
-                          isActive
-                            ? 'border-accent bg-accent text-accent-ink shadow-accent-soft'
-                            : 'border-white/10 bg-[#0D0D12] text-[#A1A1AA] hover:border-white/25 hover:text-white'
-                        }`}
-                      >
-                        <span className="truncate max-w-[160px]">{plan.name}</span>
-                        <span
-                          className={`rounded px-1.5 py-0.5 font-mono-num text-[9px] font-extrabold ${
-                            isActive ? 'bg-black/20 text-accent-ink' : 'bg-white/8 text-[#8E8E98]'
+            return (
+              <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#121216] p-3 sm:p-5 space-y-2.5 sm:space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    {savedPlans.length <= 1 && (
+                      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
+                        {settings.planName || 'MY WORKOUT PLAN'}
+                      </p>
+                    )}
+                    <h2 className="font-display italic text-xl sm:text-3xl font-black uppercase leading-none text-white">
+                      WEEKLY SCHEDULE
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenQuickLogClass}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg sm:rounded-xl border border-white/12 bg-white/6 px-2.5 py-1.5 sm:px-3 sm:py-2 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-white hover:border-accent/50 hover:text-accent active:scale-95"
+                  >
+                    <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-accent" />
+                    Log Class
+                  </button>
+                </div>
+
+                {/* Multi-Plan Switcher (appears automatically whenever 2+ plans are saved!) */}
+                {savedPlans.length > 1 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {savedPlans.map((plan) => {
+                      const isActive = plan.id === activePlanId;
+                      return (
+                        <button
+                          key={plan.id}
+                          type="button"
+                          onClick={() => {
+                            if (!isActive) onSelectPlan(plan.id);
+                          }}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg sm:rounded-xl border px-2.5 py-1 sm:px-3 sm:py-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 ${
+                            isActive
+                              ? 'border-accent bg-accent text-accent-ink shadow-accent-soft'
+                              : 'border-white/10 bg-[#0D0D12] text-[#A1A1AA] hover:border-white/25 hover:text-white'
                           }`}
                         >
-                          {plan.routines.length}d
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* 7 Hard-Coded Calendar Days: Sunday -> Saturday */}
-              <div className="divide-y divide-white/6 rounded-2xl border border-white/8 bg-[#0B0B10] overflow-hidden">
-                {WEEKDAY_ORDER.map((dow) => {
-                  const assignedId = weeklySchedule[dow] ?? '';
-                  const rt = assignedId ? routinesById.get(assignedId) : undefined;
-                  const weekSession = matchedSessionByWeekday.get(dow);
-                  const doneToday = Boolean(
-                    weekSession && isSameLocalDay(weekSession.completedAt, nowDate)
-                  );
-                  const doneThisWeek = Boolean(weekSession);
-                  const isToday = dow === todayDow;
-                  const isUpNext = Boolean(rt && !doneThisWeek && upNextWeekday === dow);
-
-                  // Actual calendar date for this weekday in the current Sun..Sat week
-                  const dayDate = new Date(weekStartMs + dow * 24 * 60 * 60 * 1000);
-                  const dateShort = dayDate.toLocaleDateString(undefined, {
-                    month: 'short',
-                    day: 'numeric',
-                  });
-
-                  // Disambiguate duplicate routine titles (e.g. legacy Day 1 & Day 3) in the dropdown
-                  const titleCounts = new Map<string, number>();
-                  for (const opt of routines) {
-                    const t = cleanWorkoutTitle(opt.name).toUpperCase();
-                    titleCounts.set(t, (titleCounts.get(t) ?? 0) + 1);
-                  }
-
-                  return (
-                    <div
-                      key={dow}
-                      className={`flex flex-col sm:flex-row sm:items-center gap-2.5 px-3.5 py-3 transition-colors ${
-                        doneThisWeek
-                          ? 'bg-emerald-500/[0.07]'
-                          : isToday
-                          ? 'bg-accent/[0.09]'
-                          : 'bg-transparent hover:bg-white/[0.02]'
-                      }`}
-                    >
-                      {/* LEFT: Hard-Coded Day of Week + Date + Status */}
-                      <div className="flex items-center justify-between sm:justify-start gap-2.5 sm:w-[178px] shrink-0">
-                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="truncate max-w-[150px]">{plan.name}</span>
                           <span
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-mono-num text-[10px] font-black tracking-wider ${
-                              doneThisWeek
-                                ? 'bg-emerald-500 text-[#09090B] shadow-[0_0_12px_rgba(16,185,129,0.45)]'
-                                : isToday
-                                ? 'bg-accent text-accent-ink shadow-accent-soft'
-                                : 'bg-white/7 text-[#9A9AA6]'
+                            className={`rounded px-1 py-0.5 font-mono-num text-[9px] font-extrabold ${
+                              isActive ? 'bg-black/20 text-accent-ink' : 'bg-white/8 text-[#8E8E98]'
                             }`}
                           >
-                            {doneThisWeek ? (
-                              <Check className="w-4 h-4 stroke-[3.2]" />
-                            ) : (
-                              WEEKDAY_LABELS[dow]
-                            )}
+                            {plan.routines.length}d
                           </span>
-                          <div className="min-w-0">
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* 7 Hard-Coded Calendar Days: Sunday -> Saturday (compact 1-row layout on mobile) */}
+                <div className="divide-y divide-white/6 rounded-xl sm:rounded-2xl border border-white/8 bg-[#0B0B10] overflow-hidden">
+                  {WEEKDAY_ORDER.map((dow) => {
+                    const assignedId = weeklySchedule[dow] ?? '';
+                    const rt = assignedId ? routinesById.get(assignedId) : undefined;
+                    const weekSession = matchedSessionByWeekday.get(dow);
+                    const doneToday = Boolean(
+                      weekSession && isSameLocalDay(weekSession.completedAt, nowDate)
+                    );
+                    const doneThisWeek = Boolean(weekSession);
+                    const isToday = dow === todayDow;
+                    const isUpNext = Boolean(rt && !doneThisWeek && upNextWeekday === dow);
+
+                    // Actual calendar date for this weekday in the current Sun..Sat week
+                    const dayDate = new Date(weekStartMs + dow * 24 * 60 * 60 * 1000);
+                    const dateNumeric = `${dayDate.getMonth() + 1}/${dayDate.getDate()}`;
+                    const dateShort = dayDate.toLocaleDateString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                    });
+
+                    return (
+                      <div
+                        key={dow}
+                        className={`flex items-center gap-2 sm:gap-3 px-2.5 py-2 sm:px-3.5 sm:py-2.5 transition-colors ${
+                          doneThisWeek
+                            ? 'bg-emerald-500/[0.07]'
+                            : isToday
+                            ? 'bg-accent/[0.09]'
+                            : 'bg-transparent hover:bg-white/[0.02]'
+                        }`}
+                      >
+                        {/* LEFT: Hard-Coded Day of Week (compact SUN + 12/15 on mobile, full SUNDAY + Dec 15 on desktop) */}
+                        <div className="flex items-center gap-2 sm:gap-2.5 w-[44px] sm:w-[172px] shrink-0">
+                          <div
+                            className={`flex flex-col items-center justify-center w-[44px] sm:w-9 h-[38px] sm:h-9 rounded-lg sm:rounded-xl shrink-0 leading-none ${
+                              doneThisWeek
+                                ? 'bg-emerald-500 text-[#09090B] shadow-[0_0_10px_rgba(16,185,129,0.4)]'
+                                : isToday
+                                ? 'bg-accent text-accent-ink shadow-accent-soft'
+                                : 'bg-white/7 text-[#A1A1AA]'
+                            }`}
+                          >
+                            {/* Mobile: SUN + check/date inside the compact left tile */}
+                            <span className="sm:hidden inline-flex items-center gap-0.5 font-mono-num text-[10px] font-black tracking-wide">
+                              {doneThisWeek && <Check className="w-2.5 h-2.5 stroke-[3.5]" />}
+                              {WEEKDAY_LABELS[dow]}
+                            </span>
+                            <span
+                              className={`sm:hidden mt-0.5 font-mono-num text-[8px] font-extrabold ${
+                                doneThisWeek || isToday ? 'opacity-85' : 'text-[#7A7A86]'
+                              }`}
+                            >
+                              {isToday && !doneThisWeek ? 'TODAY' : dateNumeric}
+                            </span>
+
+                            {/* Desktop: clean icon or 3-letter code */}
+                            <span className="hidden sm:inline-flex items-center justify-center font-mono-num text-[10px] font-black tracking-wider">
+                              {doneThisWeek ? (
+                                <Check className="w-4 h-4 stroke-[3.2]" />
+                              ) : (
+                                WEEKDAY_LABELS[dow]
+                              )}
+                            </span>
+                          </div>
+
+                          {/* Desktop full day name + date */}
+                          <div className="hidden sm:block min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span
                                 className={`font-display italic text-lg font-black uppercase leading-none ${
@@ -613,134 +645,106 @@ export function HomeView({
                           </div>
                         </div>
 
-                        {/* Mobile-only right-aligned Start/Again button next to Day name */}
-                        {rt && (
-                          <button
-                            type="button"
-                            onClick={() => onStartRoutine(rt)}
-                            className={`sm:hidden shrink-0 inline-flex items-center justify-center gap-1 rounded-xl font-display font-black uppercase tracking-wider active:scale-95 transition-colors ${
-                              isUpNext
-                                ? 'bg-accent px-3.5 py-2 text-sm text-accent-ink shadow-accent-soft'
+                        {/* MIDDLE: Separate Workout Dropdown + Compact Stats when Done */}
+                        <div className="flex-1 min-w-0 space-y-0.5 sm:space-y-1">
+                          <select
+                            value={rt ? rt.id : ''}
+                            onChange={(e) => onAssignWeekday(dow, e.target.value || null)}
+                            aria-label={`Workout assigned to ${WEEKDAY_FULL[dow]}`}
+                            className={`w-full rounded-lg sm:rounded-xl border px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
+                              !rt
+                                ? 'border-white/8 bg-[#121218] text-[#7A7A86] hover:border-white/20 hover:text-white'
                                 : doneThisWeek
-                                ? 'border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1.5 text-[10px] font-sans font-extrabold text-emerald-300'
-                                : 'border border-white/12 bg-white/6 px-3 py-1.5 text-xs text-white/85'
+                                ? 'border-emerald-500/30 bg-[#0F1B16] text-emerald-200'
+                                : isToday
+                                ? 'border-accent/45 bg-[#19160E] text-white'
+                                : 'border-white/12 bg-[#14141B] text-white hover:border-accent/45'
                             }`}
                           >
-                            <Play className="w-3 h-3 fill-current" />
-                            {isUpNext
-                              ? rt.tag === 'GROUP CLASS'
-                                ? 'Check In'
-                                : 'Start'
-                              : doneThisWeek
-                              ? 'Again'
-                              : 'Start'}
-                          </button>
-                        )}
-                      </div>
-
-                      {/* RIGHT: Separate Workout Assignment Dropdown + Optional Stats/Summary */}
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <select
-                          value={rt ? rt.id : ''}
-                          onChange={(e) => onAssignWeekday(dow, e.target.value || null)}
-                          aria-label={`Workout assigned to ${WEEKDAY_FULL[dow]}`}
-                          className={`w-full rounded-xl border px-3 py-2 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
-                            !rt
-                              ? 'border-white/8 bg-[#121218] text-[#7A7A86] hover:border-white/20 hover:text-white'
-                              : doneThisWeek
-                              ? 'border-emerald-500/30 bg-[#0F1B16] text-emerald-200'
-                              : isToday
-                              ? 'border-accent/45 bg-[#19160E] text-white'
-                              : 'border-white/12 bg-[#14141B] text-white hover:border-accent/45'
-                          }`}
-                        >
-                          <option value="">Rest Day</option>
-                          {routines.map((opt, optIdx) => {
-                            const base = cleanWorkoutTitle(opt.name);
-                            const isDup = (titleCounts.get(base.toUpperCase()) ?? 0) > 1;
-                            return (
+                            <option value="">Rest Day</option>
+                            {routines.map((opt, optIdx) => (
                               <option key={opt.id} value={opt.id}>
-                                {isDup ? `${base} (Plan #${optIdx + 1})` : base}
+                                {routineOptionLabels[optIdx]}
                               </option>
-                            );
-                          })}
-                        </select>
+                            ))}
+                          </select>
 
-                        {doneThisWeek && weekSession ? (
-                          weekSession.groupClass ? (
-                            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pl-1 font-mono-num text-[11px] font-bold text-emerald-300/90">
-                              <span className="inline-flex items-center gap-1 text-white/90">
-                                <Clock className="w-3 h-3 text-emerald-400" />
-                                {weekSession.groupClass.durationMinutes}m
-                              </span>
-                              <span className="inline-flex items-center gap-1 text-accent">
-                                <Flame className="w-3 h-3" />
-                                {weekSession.groupClass.customCalories ? '' : '~'}
-                                {getSessionActiveCalories(weekSession, settings)} kcal
-                              </span>
-                              {weekSession.groupClass.effortRating && (
-                                <span className="uppercase">
-                                  {weekSession.groupClass.effortRating}
+                          {doneThisWeek && weekSession ? (
+                            weekSession.groupClass ? (
+                              <p className="flex items-center gap-2 pl-0.5 font-mono-num text-[10px] sm:text-[11px] font-bold text-emerald-300/90 truncate">
+                                <span className="inline-flex items-center gap-0.5 text-white/90">
+                                  <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-400" />
+                                  {weekSession.groupClass.durationMinutes}m
+                                </span>
+                                <span className="inline-flex items-center gap-0.5 text-accent">
+                                  <Flame className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                                  {weekSession.groupClass.customCalories ? '' : '~'}
+                                  {getSessionActiveCalories(weekSession, settings)} kcal
+                                </span>
+                                {weekSession.groupClass.effortRating && (
+                                  <span className="uppercase">
+                                    {weekSession.groupClass.effortRating}
+                                  </span>
+                                )}
+                              </p>
+                            ) : (
+                              <p className="flex items-center gap-2 pl-0.5 font-mono-num text-[10px] sm:text-[11px] font-bold text-emerald-300/90 truncate">
+                                <span className="inline-flex items-center gap-0.5 text-white/90">
+                                  <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-400" />
+                                  {formatClock(weekSession.durationSeconds)}
+                                </span>
+                                {weekSession.totalVolume > 0 && (
+                                  <span className="text-accent">
+                                    {weekSession.totalVolume.toLocaleString()} {settings.unit}
+                                  </span>
+                                )}
+                                <span>{weekSession.totalSets} sets</span>
+                              </p>
+                            )
+                          ) : rt && rt.subtitle ? (
+                            <p className="hidden sm:block truncate pl-1 text-[11px] text-[#7A7A86]">
+                              {rt.subtitle}
+                            </p>
+                          ) : null}
+                        </div>
+
+                        {/* RIGHT: Compact Action Button (stays on same row on both mobile & desktop!) */}
+                        <div className="flex shrink-0 justify-end sm:w-[104px]">
+                          {rt && (
+                            <button
+                              type="button"
+                              onClick={() => onStartRoutine(rt)}
+                              className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl font-display font-black uppercase tracking-wider active:scale-95 transition-colors ${
+                                isUpNext
+                                  ? 'bg-accent px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-base text-accent-ink shadow-accent-soft'
+                                  : doneThisWeek
+                                  ? 'border border-emerald-500/35 bg-emerald-500/12 h-8 w-8 sm:h-auto sm:w-auto sm:px-3 sm:py-2 text-[10px] font-sans font-extrabold text-emerald-300 hover:bg-emerald-500/20'
+                                  : 'border border-white/12 bg-white/6 h-8 w-8 sm:h-auto sm:w-auto sm:px-3.5 sm:py-2 text-xs text-white/85 hover:border-accent/50 hover:text-accent'
+                              }`}
+                              title={
+                                doneThisWeek
+                                  ? 'Completed this week — tap to run again'
+                                  : `Start ${cleanWorkoutTitle(rt.name)}`
+                              }
+                            >
+                              <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
+                              {isUpNext ? (
+                                <span>{rt.tag === 'GROUP CLASS' ? 'Log' : 'Start'}</span>
+                              ) : (
+                                <span className="hidden sm:inline">
+                                  {doneThisWeek ? 'Again' : 'Start'}
                                 </span>
                               )}
-                            </p>
-                          ) : (
-                            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pl-1 font-mono-num text-[11px] font-bold text-emerald-300/90">
-                              <span className="inline-flex items-center gap-1 text-white/90">
-                                <Clock className="w-3 h-3 text-emerald-400" />
-                                {formatClock(weekSession.durationSeconds)}
-                              </span>
-                              {weekSession.totalVolume > 0 && (
-                                <span className="text-accent">
-                                  {weekSession.totalVolume.toLocaleString()} {settings.unit}
-                                </span>
-                              )}
-                              <span>{weekSession.totalSets} sets</span>
-                            </p>
-                          )
-                        ) : rt && rt.subtitle ? (
-                          <p className="truncate pl-1 text-[11px] text-[#7A7A86]">
-                            {rt.subtitle}
-                          </p>
-                        ) : null}
+                            </button>
+                          )}
+                        </div>
                       </div>
-
-                      {/* Desktop Far-Right Action Button (aligned cleanly across all 7 days) */}
-                      <div className="hidden sm:flex sm:w-[104px] shrink-0 justify-end">
-                        {rt && (
-                          <button
-                            type="button"
-                            onClick={() => onStartRoutine(rt)}
-                            className={`inline-flex items-center justify-center gap-1.5 rounded-xl font-display font-black uppercase tracking-wider active:scale-95 transition-colors ${
-                              isUpNext
-                                ? 'bg-accent px-4 py-2 text-base text-accent-ink shadow-accent-soft'
-                                : doneThisWeek
-                                ? 'border border-emerald-500/35 bg-emerald-500/12 px-3 py-2 text-[10px] font-sans font-extrabold text-emerald-300 hover:bg-emerald-500/20'
-                                : 'border border-white/12 bg-white/6 px-3.5 py-2 text-xs text-white/85 hover:border-accent/50 hover:text-accent'
-                            }`}
-                            title={
-                              doneThisWeek
-                                ? 'Completed this week — tap to run again'
-                                : `Start ${cleanWorkoutTitle(rt.name)}`
-                            }
-                          >
-                            <Play className="w-3.5 h-3.5 fill-current" />
-                            {isUpNext
-                              ? rt.tag === 'GROUP CLASS'
-                                ? 'Check In'
-                                : 'Start'
-                              : doneThisWeek
-                              ? 'Again'
-                              : 'Start'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* THIS WEEK Summary Card — cleanly tucked below the Weekly Schedule */}
           <div className="rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5">
