@@ -218,10 +218,12 @@ export const onRequestGet = async (context: {
 
     if (weekWorkouts > 0) activeThisWeek += 1;
 
-    // Respect user opt-out privacy preference (hidden from everyone else, shown privately only to self)
-    if (parsedSettings.hideFromLeaderboard && currentUser?.id !== u.id) {
-      continue;
-    }
+    // Privacy-by-default: all users are private unless they explicitly set hideFromLeaderboard = false.
+    // Everyone still appears in the standings so athletes see where they rank, but private usernames
+    // are redacted server-side before leaving the API for all other viewers.
+    const isPrivate = parsedSettings.hideFromLeaderboard !== false;
+    const isCurrentUser = currentUser?.id === u.id;
+    const isRedacted = isPrivate && !isCurrentUser;
 
     const level = levelFromXP(totalXP);
     const avatarGender: 'male' | 'female' =
@@ -231,7 +233,7 @@ export const onRequestGet = async (context: {
         : 'male';
 
     entries.push({
-      username: u.username,
+      username: isRedacted ? '' : u.username,
       avatarPreset: parsedSettings.avatarPreset || 'evolving',
       avatarGender,
       level,
@@ -245,8 +247,9 @@ export const onRequestGet = async (context: {
       totalSets,
       joinedAt: u.created_at,
       lastWorkoutAt,
-      isCurrentUser: currentUser?.id === u.id,
-      hiddenFromPublic: Boolean(parsedSettings.hideFromLeaderboard),
+      isCurrentUser,
+      hiddenFromPublic: isPrivate,
+      isRedacted,
     });
   }
 

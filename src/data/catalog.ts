@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   heightCm: 178,
   gender: '',
   accentTheme: 'gold',
+  hideFromLeaderboard: true,
 };
 
 /**

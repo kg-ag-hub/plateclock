@@ -20,6 +20,7 @@ export interface LeaderboardEntry {
   lastWorkoutAt: string | null;
   isCurrentUser: boolean;
   hiddenFromPublic?: boolean;
+  isRedacted?: boolean;
 }
 
 interface LeaderboardResponse {
@@ -141,12 +142,12 @@ export function LeaderboardPanel({
         </div>
       </div>
 
-      {/* Opted-Out Self Notice */}
+      {/* Private Username Notice */}
       {isSignedIn && isHiddenSelf && (
         <div className="flex items-center gap-2 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2.5 text-[11px] text-amber-100">
           <EyeOff className="w-4 h-4 shrink-0 text-amber-300" />
           <span>
-            <strong className="text-white">Private Mode:</strong> Only you can see your row below — you&apos;re hidden from all other athletes.
+            <strong className="text-white">Private Mode (Default):</strong> Others see your rank &amp; stats as <strong className="text-white">Private Athlete</strong> — only you see your @username. Turn it public anytime in Settings → Workout.
           </span>
         </div>
       )}
@@ -232,7 +233,7 @@ export function LeaderboardPanel({
 
             return (
               <div
-                key={entry.username}
+                key={`${entry.username || 'private'}-${entry.joinedAt}-${idx}`}
                 className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 transition ${
                   entry.isCurrentUser
                     ? 'border-accent/60 bg-accent/10 shadow-accent-soft'
@@ -268,15 +269,29 @@ export function LeaderboardPanel({
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      {entry.hiddenFromPublic && (
-                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[8px] font-black uppercase text-amber-200">
-                          <EyeOff className="w-2.5 h-2.5" />
-                          HIDDEN
-                        </span>
+                      {entry.isRedacted ? (
+                        <>
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-white/8 border border-white/12 px-1.5 py-0.5 text-[8px] font-black uppercase text-[#9A9AA6]">
+                            <EyeOff className="w-2.5 h-2.5" />
+                            PRIVATE
+                          </span>
+                          <span className="truncate text-xs font-extrabold text-[#B4BDCB]">
+                            Private Athlete
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          {entry.hiddenFromPublic && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[8px] font-black uppercase text-amber-200">
+                              <EyeOff className="w-2.5 h-2.5" />
+                              HIDDEN
+                            </span>
+                          )}
+                          <span className="truncate text-xs font-black text-white">
+                            @{entry.username}
+                          </span>
+                        </>
                       )}
-                      <span className="truncate text-xs font-black text-white">
-                        @{entry.username}
-                      </span>
                       {entry.isCurrentUser && (
                         <span className="shrink-0 rounded bg-accent px-1.5 py-0.5 text-[8px] font-black uppercase text-accent-ink">
                           YOU

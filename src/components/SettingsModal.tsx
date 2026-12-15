@@ -810,9 +810,9 @@ export function SettingsModal({
 
                 <div className="flex items-center justify-between gap-3 px-4 py-3.5">
                   <div>
-                    <p className="text-sm font-bold text-white">Show on Circuit Leaderboard</p>
+                    <p className="text-sm font-bold text-white">Show My @Username on Leaderboard</p>
                     <p className="text-[11px] text-[#8E8E98]">
-                      Display @username &amp; XP rank (emails are never shown)
+                      Private by default — when off, others still see your rank as &ldquo;Private Athlete&rdquo;
                     </p>
                   </div>
                   <button
@@ -820,16 +820,16 @@ export function SettingsModal({
                     onClick={() =>
                       onUpdate({
                         ...settings,
-                        hideFromLeaderboard: !settings.hideFromLeaderboard,
+                        hideFromLeaderboard: settings.hideFromLeaderboard === false,
                       })
                     }
                     className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-                      !settings.hideFromLeaderboard ? 'bg-accent' : 'bg-white/15'
+                      settings.hideFromLeaderboard === false ? 'bg-accent' : 'bg-white/15'
                     }`}
                   >
                     <span
                       className={`absolute top-1 h-5 w-5 rounded-full bg-[#09090B] transition-transform ${
-                        !settings.hideFromLeaderboard ? 'left-6' : 'left-1'
+                        settings.hideFromLeaderboard === false ? 'left-6' : 'left-1'
                       }`}
                     />
                   </button>
