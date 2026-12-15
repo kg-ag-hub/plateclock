@@ -188,12 +188,15 @@ export type GenderOption = '' | 'male' | 'female' | 'non-binary' | 'prefer-not-t
 export type AvatarGender = 'male' | 'female';
 export type ExperienceLevel = 'starter' | 'consistent' | 'veteran';
 
+export type WeeklyScheduleMap = Partial<Record<number, string>>; // 0 = Sun .. 6 = Sat -> routineId
+
 export interface WorkoutPlanProfile {
   id: string;
   name: string;
   location: WorkoutLocation;
   weeklyGoalDays: number;
   routines: WorkoutRoutine[];
+  weeklySchedule?: WeeklyScheduleMap;
   updatedAt: string;
 }
 
@@ -232,6 +235,7 @@ export interface AppSettings {
   gender?: GenderOption; // optional
   experienceLevel?: ExperienceLevel; // optional: starter | consistent | veteran
   accentTheme: AccentThemeId;
+  weeklySchedule?: WeeklyScheduleMap; // 0 = Sun .. 6 = Sat -> routineId (recurring weekly lineup)
   calendarPlan?: Record<string, ScheduledCalendarItem[]>; // keyed by YYYY-MM-DD
   historyClearedAt?: string; // ISO timestamp: sessions completed before this are cleared across synced devices
   coachChatHistory?: CoachChatMessage[]; // persisted AI Coach chat thread synced across devices

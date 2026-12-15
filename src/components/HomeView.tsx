@@ -26,7 +26,13 @@ import {
 } from '../data/starterTemplates';
 import type { CloudUser } from '../lib/cloudSync';
 import type { AthleteProfile } from '../lib/progression';
-import { getStartOfCurrentWeekMs, isSameLocalDay, WEEKDAY_SHORT } from '../lib/week';
+import { getStartOfCurrentWeekMs, isSameLocalDay } from '../lib/week';
+import {
+  cleanWorkoutTitle,
+  resolveWeeklySchedule,
+  WEEKDAY_LABELS,
+  WEEKDAY_ORDER,
+} from '../lib/weeklySchedule';
 import type { AppSettings, WorkoutPlanProfile, WorkoutRoutine, WorkoutSession } from '../types';
 import type { AuthMode } from './AuthModal';
 import { formatClock } from './RestTimerDock';
@@ -44,6 +50,7 @@ interface HomeViewProps {
   isInstalledApp: boolean;
   onInstallApp: () => Promise<boolean>;
   onSelectPlan: (planId: string) => void;
+  onAssignWeekday: (weekday: number, routineId: string | null) => void;
   onOpenAuth: (mode: AuthMode) => void;
   onOpenDisclosure: () => void;
   onOpenProfile: () => void;
@@ -76,6 +83,7 @@ export function HomeView({
   isInstalledApp,
   onInstallApp,
   onSelectPlan,
+  onAssignWeekday,
   onOpenAuth,
   onOpenDisclosure,
   onOpenProfile,
@@ -114,81 +122,75 @@ export function HomeView({
   const weekSessions = realSessions.filter(
     (s) => new Date(s.completedAt).getTime() >= weekStartMs
   );
-  const goalDays = Math.max(1, settings.weeklyGoalDays || routines.length || 4);
+  const weeklySchedule = resolveWeeklySchedule(routines, settings.weeklySchedule);
+  const routinesById = new Map(routines.map((rt) => [rt.id, rt]));
+  const assignedDaysCount = WEEKDAY_ORDER.filter((d) => Boolean(weeklySchedule[d])).length;
+  const goalDays = Math.max(1, assignedDaysCount || settings.weeklyGoalDays || routines.length || 4);
   const weekCalories = weekSessions.reduce(
     (sum, s) => sum + getSessionActiveCalories(s, settings),
     0
   );
 
-  // Match this week's logged sessions 1-to-1 against Plan days:
-  // 1) Exact routineId matches claim their day first (most recent session wins if done twice).
-  // 2) Remaining Group Class sessions (e.g. logged via quick "Log Class" or earlier check-ins)
-  //    claim the first still-unmatched GROUP CLASS day of the same class type (1 class = 1 green day).
-  const matchedSessionByRoutineId = new Map<string, WorkoutSession>();
+  // Match this week's logged sessions 1-to-1 against the SUN–SAT weekday schedule:
+  // 1) Same-weekday matches claim their exact day first (so repeating the same workout on Sun & Tue works cleanly!).
+  // 2) Remaining logged sessions claim the first still-uncompleted weekday assigned to that routine or class type.
+  const matchedSessionByWeekday = new Map<number, WorkoutSession>();
   const usedWeekSessionIds = new Set<string>();
-  const routineIdSet = new Set(routines.map((rt) => rt.id));
 
-  for (const s of weekSessions) {
-    if (routineIdSet.has(s.routineId) && !matchedSessionByRoutineId.has(s.routineId)) {
-      matchedSessionByRoutineId.set(s.routineId, s);
-      usedWeekSessionIds.add(s.id);
-    }
-  }
-
-  const remainingClassSessionsOldestFirst = [...weekSessions]
-    .filter((s) => !usedWeekSessionIds.has(s.id) && Boolean(s.groupClass?.classTypeId))
-    .sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
-
-  for (const s of remainingClassSessionsOldestFirst) {
-    const typeId = s.groupClass?.classTypeId;
-    if (!typeId) continue;
-    const target = routines.find(
-      (rt) =>
-        !matchedSessionByRoutineId.has(rt.id) &&
-        rt.tag === 'GROUP CLASS' &&
-        rt.classMeta?.classTypeId === typeId
-    );
-    if (target) {
-      matchedSessionByRoutineId.set(target.id, s);
-      usedWeekSessionIds.add(s.id);
-    }
-  }
-
-  // Determine Up Next routine:
-  // - Prefer the first routine not yet completed this week (starting from today's scheduled routine if uncompleted)
-  const todayDow = nowDate.getDay();
-  const scheduledTodayRoutine = routines.find((rt) => rt.scheduledWeekday === todayDow);
-  const completedIdsThisWeek = new Set(matchedSessionByRoutineId.keys());
-  const lastSession = realSessions[0];
-  const lastIdx = lastSession
-    ? (() => {
-        const directIdx = routines.findIndex((rt) => rt.id === lastSession.routineId);
-        if (directIdx !== -1) return directIdx;
-        // Fallback: if lastSession was matched to a Group Class day this week, use that index
-        for (let i = 0; i < routines.length; i++) {
-          if (matchedSessionByRoutineId.get(routines[i].id)?.id === lastSession.id) {
-            return i;
-          }
-        }
-        return -1;
-      })()
-    : -1;
-  const completedScheduledToday = Boolean(
-    scheduledTodayRoutine &&
-      (() => {
-        const matched = matchedSessionByRoutineId.get(scheduledTodayRoutine.id);
-        return Boolean(matched && isSameLocalDay(matched.completedAt, nowDate));
-      })()
+  const weekSessionsOldestFirst = [...weekSessions].sort(
+    (a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime()
   );
-  const nextAfterLast =
-    routines.length > 0 ? routines[(lastIdx + 1) % routines.length] : undefined;
-  const firstUnfinishedThisWeek = routines.find((rt) => !completedIdsThisWeek.has(rt.id));
-  const upNextRoutine =
-    !completedScheduledToday && scheduledTodayRoutine
-      ? scheduledTodayRoutine
-      : nextAfterLast && !completedIdsThisWeek.has(nextAfterLast.id)
-      ? nextAfterLast
-      : firstUnfinishedThisWeek ?? nextAfterLast;
+
+  // Pass 1: exact weekday match
+  for (const s of weekSessionsOldestFirst) {
+    const dow = new Date(s.completedAt).getDay();
+    if (matchedSessionByWeekday.has(dow)) continue;
+    const assignedId = weeklySchedule[dow];
+    const assignedRt = assignedId ? routinesById.get(assignedId) : undefined;
+    if (!assignedRt) continue;
+    const matchesRoutine = s.routineId === assignedRt.id;
+    const matchesClass =
+      assignedRt.tag === 'GROUP CLASS' &&
+      Boolean(assignedRt.classMeta?.classTypeId) &&
+      s.groupClass?.classTypeId === assignedRt.classMeta?.classTypeId;
+    if (matchesRoutine || matchesClass) {
+      matchedSessionByWeekday.set(dow, s);
+      usedWeekSessionIds.add(s.id);
+    }
+  }
+
+  // Pass 2: flexible day-swap match (did Monday's workout on Tuesday, or quick-logged a planned class)
+  for (const s of weekSessionsOldestFirst) {
+    if (usedWeekSessionIds.has(s.id)) continue;
+    const matchDay = WEEKDAY_ORDER.find((d) => {
+      if (matchedSessionByWeekday.has(d)) return false;
+      const assignedId = weeklySchedule[d];
+      const assignedRt = assignedId ? routinesById.get(assignedId) : undefined;
+      if (!assignedRt) return false;
+      if (s.routineId === assignedRt.id) return true;
+      return (
+        assignedRt.tag === 'GROUP CLASS' &&
+        Boolean(assignedRt.classMeta?.classTypeId) &&
+        s.groupClass?.classTypeId === assignedRt.classMeta?.classTypeId
+      );
+    });
+    if (matchDay !== undefined) {
+      matchedSessionByWeekday.set(matchDay, s);
+      usedWeekSessionIds.add(s.id);
+    }
+  }
+
+  // Highlighted "UP NEXT" weekday: Today if assigned & unfinished, else first unfinished assigned day from Today forward
+  const todayDow = nowDate.getDay();
+  const upNextWeekday = (() => {
+    for (let offset = 0; offset < 7; offset++) {
+      const d = (todayDow + offset) % 7;
+      if (weeklySchedule[d] && !matchedSessionByWeekday.has(d)) {
+        return d;
+      }
+    }
+    return undefined;
+  })();
 
   const xpPct = Math.min(100, Math.round(profile.levelProgress * 100));
 
@@ -530,46 +532,96 @@ export function HomeView({
               )}
 
               <div className="space-y-2">
-                {routines.map((rt, idx) => {
-                  const weekSession = matchedSessionByRoutineId.get(rt.id);
+                {WEEKDAY_ORDER.map((dow) => {
+                  const assignedId = weeklySchedule[dow];
+                  const rt = assignedId ? routinesById.get(assignedId) : undefined;
+                  const weekSession = matchedSessionByWeekday.get(dow);
                   const doneToday = Boolean(
                     weekSession && isSameLocalDay(weekSession.completedAt, nowDate)
                   );
                   const doneThisWeek = Boolean(weekSession);
-                  const isUpNext = !doneThisWeek && upNextRoutine?.id === rt.id;
+                  const isToday = dow === todayDow;
+                  const isUpNext = Boolean(rt && !doneThisWeek && upNextWeekday === dow);
                   const doneDayShort = weekSession
                     ? new Date(weekSession.completedAt).toLocaleDateString(undefined, {
                         weekday: 'short',
                       })
                     : '';
-                  const schedDay =
-                    typeof rt.scheduledWeekday === 'number'
-                      ? WEEKDAY_SHORT[rt.scheduledWeekday]
-                      : null;
+
+                  // Compact Rest Day Row (easy 1-tap dropdown to assign any workout!)
+                  if (!rt) {
+                    return (
+                      <div
+                        key={dow}
+                        className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3 py-2 transition-all ${
+                          isToday
+                            ? 'border-accent/35 bg-[#14130E]'
+                            : 'border-white/6 bg-[#0B0B10]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`flex h-8 w-11 shrink-0 items-center justify-center rounded-xl font-mono-num text-[11px] font-black tracking-wider ${
+                              isToday
+                                ? 'bg-accent/20 text-accent border border-accent/35'
+                                : 'bg-white/5 text-[#6E6E78]'
+                            }`}
+                          >
+                            {WEEKDAY_LABELS[dow]}
+                          </span>
+                          <span className="text-xs font-bold text-[#6E6E78]">
+                            Rest Day{isToday ? ' • Today' : ''}
+                          </span>
+                        </div>
+                        <select
+                          value=""
+                          onChange={(e) => onAssignWeekday(dow, e.target.value || null)}
+                          aria-label={`Assign workout to ${WEEKDAY_LABELS[dow]}`}
+                          className="max-w-[175px] rounded-xl border border-white/10 bg-[#14141B] px-2.5 py-1.5 text-[11px] font-bold text-[#A1A1AA] hover:border-accent/45 hover:text-white focus:border-accent focus:outline-none cursor-pointer"
+                        >
+                          <option value="">+ Assign workout…</option>
+                          {routines.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {cleanWorkoutTitle(opt.name)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  }
 
                   return (
                     <div
-                      key={rt.id}
-                      className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 transition-all ${
+                      key={dow}
+                      className={`flex items-center justify-between gap-2.5 rounded-2xl border px-3 py-3 transition-all ${
                         doneThisWeek
                           ? 'border-emerald-500/45 bg-emerald-500/[0.08]'
                           : isUpNext
                           ? 'border-accent/65 bg-accent/10 shadow-accent-soft'
+                          : isToday
+                          ? 'border-accent/40 bg-[#14130F]'
                           : 'border-white/8 bg-[#0D0D12] hover:border-white/20'
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        {/* Number OR Green Check Circle */}
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        {/* Hard-Coded SUN–SAT Day Pill (turns emerald check when done!) */}
                         <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-lg font-black ${
+                          className={`flex h-10 w-11 shrink-0 flex-col items-center justify-center rounded-xl font-mono-num text-[10px] font-black tracking-wider leading-none ${
                             doneThisWeek
                               ? 'bg-emerald-500 text-[#09090B] shadow-[0_0_14px_rgba(16,185,129,0.45)]'
-                              : isUpNext
+                              : isUpNext || isToday
                               ? 'bg-accent text-accent-ink'
-                              : 'bg-white/8 text-white/75'
+                              : 'bg-white/8 text-white/80'
                           }`}
                         >
-                          {doneThisWeek ? <Check className="w-5 h-5 stroke-[3.2]" /> : idx + 1}
+                          {doneThisWeek ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 stroke-[3.2]" />
+                              <span className="text-[8px] mt-0.5">{WEEKDAY_LABELS[dow]}</span>
+                            </>
+                          ) : (
+                            WEEKDAY_LABELS[dow]
+                          )}
                         </span>
 
                         <div className="min-w-0 flex-1">
@@ -584,16 +636,31 @@ export function HomeView({
                                 DONE {doneDayShort}
                               </span>
                             )}
-                            {isUpNext && (
+                            {isToday && !doneThisWeek && (
                               <span className="rounded bg-accent px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-accent-ink">
+                                TODAY
+                              </span>
+                            )}
+                            {isUpNext && !isToday && (
+                              <span className="rounded bg-accent/25 border border-accent/45 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-accent">
                                 UP NEXT
                               </span>
                             )}
-                            {schedDay && (
-                              <span className="font-mono-num text-[10px] font-extrabold text-[#8E8E98]">
-                                {schedDay}
-                              </span>
-                            )}
+                            {/* Inline 1-tap swap / Rest Day dropdown (auto-repeats weekly!) */}
+                            <select
+                              value={rt.id}
+                              onChange={(e) => onAssignWeekday(dow, e.target.value || null)}
+                              aria-label={`Change workout for ${WEEKDAY_LABELS[dow]}`}
+                              className="rounded-md border border-white/10 bg-black/35 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-[#9A9AA6] hover:border-accent/45 hover:text-white focus:border-accent focus:outline-none cursor-pointer"
+                              title="Change or repeat workout on this weekday"
+                            >
+                              {routines.map((opt) => (
+                                <option key={opt.id} value={opt.id}>
+                                  {cleanWorkoutTitle(opt.name)}
+                                </option>
+                              ))}
+                              <option value="">Rest Day</option>
+                            </select>
                           </div>
 
                           <p
@@ -601,7 +668,7 @@ export function HomeView({
                               doneThisWeek ? 'text-emerald-300' : 'text-white'
                             }`}
                           >
-                            {rt.name.replace(/\s*\/\/\s*/g, ' — ')}
+                            {cleanWorkoutTitle(rt.name)}
                           </p>
 
                           {doneThisWeek && weekSession ? (
@@ -644,7 +711,7 @@ export function HomeView({
                         </div>
                       </div>
 
-                      {/* Right Action: Prominent START on Up Next, compact Play/Replay on other rows */}
+                      {/* Right Action: Prominent START on Today/Up Next, compact Play/Replay on other rows */}
                       <button
                         type="button"
                         onClick={() => onStartRoutine(rt)}
@@ -655,7 +722,11 @@ export function HomeView({
                             ? 'border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-2 text-[10px] font-sans font-extrabold text-emerald-300 hover:bg-emerald-500/20'
                             : 'border border-white/12 bg-white/6 px-3 py-2 text-xs text-white/85 hover:border-accent/50 hover:text-accent'
                         }`}
-                        title={doneThisWeek ? 'Completed this week — tap to run again' : `Start ${rt.name}`}
+                        title={
+                          doneThisWeek
+                            ? 'Completed this week — tap to run again'
+                            : `Start ${cleanWorkoutTitle(rt.name)}`
+                        }
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         {isUpNext

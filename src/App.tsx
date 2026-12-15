@@ -77,6 +77,7 @@ import {
   saveSettings,
   type PlateclockBackup,
 } from './lib/storage';
+import { resolveWeeklySchedule } from './lib/weeklySchedule';
 import type {
   ActiveWorkout,
   AppSettings,
@@ -1101,7 +1102,9 @@ export function App() {
     if (!target) return;
     const nowIso = new Date().toISOString();
     const updatedPlans = savedPlans.map((p) =>
-      p.id === activePlanId ? { ...p, routines, updatedAt: nowIso } : p
+      p.id === activePlanId
+        ? { ...p, routines, weeklySchedule: settings.weeklySchedule, updatedAt: nowIso }
+        : p
     );
     setSettings((prev) => ({
       ...prev,
@@ -1109,6 +1112,7 @@ export function App() {
       planName: target.name,
       workoutLocation: target.location,
       weeklyGoalDays: target.weeklyGoalDays || target.routines.length || 4,
+      weeklySchedule: target.weeklySchedule,
       savedPlans: updatedPlans,
     }));
     setRoutines(target.routines);
@@ -1247,10 +1251,43 @@ export function App() {
     setTab('PLAN');
   };
 
+  const handleAssignWeekday = (weekday: number, routineId: string | null) => {
+    const current = resolveWeeklySchedule(routines, settings.weeklySchedule);
+    const nextSchedule = { ...current };
+    if (routineId) {
+      nextSchedule[weekday] = routineId;
+    } else {
+      delete nextSchedule[weekday];
+    }
+    const nowIso = new Date().toISOString();
+    const assignedDaysCount = Object.keys(nextSchedule).length;
+    const nextPlans = savedPlans.map((p) =>
+      p.id === activePlanId
+        ? {
+            ...p,
+            routines,
+            weeklySchedule: nextSchedule,
+            weeklyGoalDays: assignedDaysCount || p.weeklyGoalDays,
+            updatedAt: nowIso,
+          }
+        : p
+    );
+    setSettings((prev) => ({
+      ...prev,
+      weeklySchedule: nextSchedule,
+      weeklyGoalDays: assignedDaysCount || prev.weeklyGoalDays,
+      activePlanId,
+      savedPlans: nextPlans,
+    }));
+  };
+
   const handleChangeRoutineWeekday = (routineId: string, weekday: number | undefined) => {
     setRoutines((prev) =>
       prev.map((r) => (r.id === routineId ? { ...r, scheduledWeekday: weekday } : r))
     );
+    if (typeof weekday === 'number' && weekday >= 0 && weekday <= 6) {
+      handleAssignWeekday(weekday, routineId);
+    }
   };
 
   const handleLogGroupClassSession = (
@@ -1750,6 +1787,7 @@ export function App() {
                 isInstalledApp={isInstalledApp}
                 onInstallApp={handleInstallApp}
                 onSelectPlan={handleSelectPlan}
+                onAssignWeekday={handleAssignWeekday}
                 onOpenAuth={(mode) => openAuthModal(mode)}
                 onOpenDisclosure={() => setDisclosureOpen(true)}
                 onOpenProfile={() => openProfileModal('FIGHTER')}
@@ -2095,6 +2133,7 @@ export function App() {
                 planName: finalName,
                 activePlanId: nextActivePlanId,
                 savedPlans: nextSavedPlans,
+                weeklySchedule: undefined,
                 workoutLocation: location,
                 weeklyGoalDays,
               }));

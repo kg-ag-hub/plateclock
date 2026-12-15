@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { getSessionActiveCalories } from '../data/catalog';
+import { resolveWeeklySchedule } from '../lib/weeklySchedule';
 import {
   getEffortLabel,
   getGroupClassById,
@@ -120,17 +121,20 @@ export function CalendarView({
   const calendarPlan = settings.calendarPlan ?? {};
 
   // Index recurring weekly plan routines by weekday (0 = Sun .. 6 = Sat)
+  // Uses the Sun-Sat weeklySchedule map (falling back to routine.scheduledWeekday for legacy plans)
   const routinesByWeekday = useMemo(() => {
     const map = new Map<number, WorkoutRoutine[]>();
-    for (const r of routines) {
-      if (typeof r.scheduledWeekday === 'number' && r.scheduledWeekday >= 0 && r.scheduledWeekday <= 6) {
-        const arr = map.get(r.scheduledWeekday) ?? [];
-        arr.push(r);
-        map.set(r.scheduledWeekday, arr);
+    const byId = new Map(routines.map((r) => [r.id, r]));
+    const schedule = resolveWeeklySchedule(routines, settings.weeklySchedule);
+    for (let d = 0; d <= 6; d++) {
+      const rid = schedule[d];
+      const rt = rid ? byId.get(rid) : undefined;
+      if (rt) {
+        map.set(d, [rt]);
       }
     }
     return map;
-  }, [routines]);
+  }, [routines, settings.weeklySchedule]);
 
   const hasAnyWeeklySchedule = routinesByWeekday.size > 0;
 
