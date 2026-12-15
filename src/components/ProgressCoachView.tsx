@@ -36,39 +36,18 @@ interface ProgressCoachViewProps {
 
 type ChatMsg = CoachChatMessage;
 
-const COACH_CHAT_STORAGE_KEY = 'plateclock_coach_chat_v1';
-const MAX_SAVED_CHAT_MSGS = 30;
+const MAX_SESSION_CHAT_MSGS = 30;
+// In-memory only: persists while switching tabs in the current session,
+// and wipes cleanly on page refresh or app restart.
+let sessionCoachMessages: ChatMsg[] | null = null;
 
-function loadCachedCoachChat(): ChatMsg[] {
-  try {
-    const raw = window.localStorage.getItem(COACH_CHAT_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (m): m is ChatMsg =>
-          Boolean(m) &&
-          typeof m === 'object' &&
-          ((m as ChatMsg).role === 'user' || (m as ChatMsg).role === 'coach') &&
-          typeof (m as ChatMsg).text === 'string' &&
-          (m as ChatMsg).text.trim().length > 0
-      )
-      .slice(-MAX_SAVED_CHAT_MSGS);
-  } catch {
-    return [];
+// Clean up any legacy localStorage chat cache from older versions
+try {
+  if (typeof window !== 'undefined') {
+    window.localStorage.removeItem('plateclock_coach_chat_v1');
   }
-}
-
-function saveCachedCoachChat(msgs: ChatMsg[]) {
-  try {
-    window.localStorage.setItem(
-      COACH_CHAT_STORAGE_KEY,
-      JSON.stringify(msgs.slice(-MAX_SAVED_CHAT_MSGS))
-    );
-  } catch {
-    // ignore storage quota errors
-  }
+} catch {
+  // ignore
 }
 
 const BIG_COMPOUND_IDS = new Set([
@@ -750,17 +729,14 @@ export function ProgressCoachView({
   }, [realSessions, routines.length]);
 
   const [messages, setMessages] = useState<ChatMsg[]>(() => {
-    const fromCloud =
-      Array.isArray(settings.coachChatHistory) && settings.coachChatHistory.length > 0
-        ? settings.coachChatHistory.slice(-MAX_SAVED_CHAT_MSGS)
-        : [];
-    if (fromCloud.length > 0) {
-      saveCachedCoachChat(fromCloud);
-      return fromCloud;
+    if (sessionCoachMessages && sessionCoachMessages.length > 0) {
+      return sessionCoachMessages;
     }
-    const fromLocal = loadCachedCoachChat();
-    if (fromLocal.length > 0) return fromLocal;
-    return [{ role: 'coach', text: defaultGreeting, ts: new Date().toISOString() }];
+    const fresh: ChatMsg[] = [
+      { role: 'coach', text: defaultGreeting, ts: new Date().toISOString() },
+    ];
+    sessionCoachMessages = fresh;
+    return fresh;
   });
   const [chatInput, setChatInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -768,41 +744,20 @@ export function ProgressCoachView({
     settings.geminiApiKey.trim() ? 'gemini' : 'cloud'
   );
 
-  // Keep a ref to latest settings so async replies persist cleanly without stale closures
+  // Keep a ref to latest settings so async replies read fresh profile/plan state
   const settingsRef = useRef(settings);
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
 
-  // If cloud sync hydrates chat history from another device while we only had the default greeting, adopt it!
-  useEffect(() => {
-    const cloudMsgs = settings.coachChatHistory;
-    if (
-      Array.isArray(cloudMsgs) &&
-      cloudMsgs.length > 1 &&
-      messages.length <= 1
-    ) {
-      const trimmed = cloudMsgs.slice(-MAX_SAVED_CHAT_MSGS);
-      saveCachedCoachChat(trimmed);
-      setMessages(trimmed);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.coachChatHistory]);
-
-  const persistMessages = (nextMsgs: ChatMsg[], syncToSettings = true) => {
-    const trimmed = nextMsgs.slice(-MAX_SAVED_CHAT_MSGS).map((m) => ({
+  const persistMessages = (nextMsgs: ChatMsg[]) => {
+    const trimmed = nextMsgs.slice(-MAX_SESSION_CHAT_MSGS).map((m) => ({
       role: m.role,
       text: m.text.slice(0, 2000),
       ts: m.ts ?? new Date().toISOString(),
     }));
+    sessionCoachMessages = trimmed;
     setMessages(trimmed);
-    saveCachedCoachChat(trimmed);
-    if (syncToSettings) {
-      onUpdateSettings({
-        ...settingsRef.current,
-        coachChatHistory: trimmed,
-      });
-    }
   };
 
   useEffect(() => {
@@ -879,7 +834,7 @@ export function ProgressCoachView({
       ...messages,
       { role: 'user', text: clean, ts: new Date().toISOString() },
     ];
-    persistMessages(nextHistory, false);
+    persistMessages(nextHistory);
     setSending(true);
 
     try {
@@ -912,7 +867,7 @@ export function ProgressCoachView({
         ...messages,
         { role: 'user', text: initialPrompt, ts: new Date().toISOString() },
       ];
-      persistMessages(nextHistory, false);
+      persistMessages(nextHistory);
       setSending(true);
       void callLiveCoach(nextHistory)
         .then((reply) => {
