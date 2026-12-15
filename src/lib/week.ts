@@ -11,6 +11,15 @@ export function getStartOfCurrentWeekMs(now: Date = new Date()): number {
   return start.getTime();
 }
 
+/** Returns local Sunday YYYY-MM-DD key for the current training week (resets Sunday 12:00 AM). */
+export function getCurrentWeekKey(now: Date = new Date()): string {
+  const start = new Date(getStartOfCurrentWeekMs(now));
+  const y = start.getFullYear();
+  const m = String(start.getMonth() + 1).padStart(2, '0');
+  const d = String(start.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 /** True when an ISO timestamp falls on the same local calendar day as `ref`. */
 export function isSameLocalDay(iso: string, ref: Date = new Date()): boolean {
   const d = new Date(iso);

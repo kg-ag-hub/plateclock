@@ -77,6 +77,7 @@ import {
   saveSettings,
   type PlateclockBackup,
 } from './lib/storage';
+import { getCurrentWeekKey } from './lib/week';
 import { resolveWeeklySchedule } from './lib/weeklySchedule';
 import type {
   ActiveWorkout,
@@ -1272,13 +1273,40 @@ export function App() {
           }
         : p
     );
-    setSettings((prev) => ({
-      ...prev,
-      weeklySchedule: nextSchedule,
-      weeklyGoalDays: assignedDaysCount || prev.weeklyGoalDays,
-      activePlanId,
-      savedPlans: nextPlans,
-    }));
+    setSettings((prev) => {
+      const currentWeekKey = getCurrentWeekKey();
+      const cleanedSkipped =
+        !routineId && prev.skippedWeek?.weekKey === currentWeekKey
+          ? {
+              weekKey: currentWeekKey,
+              days: prev.skippedWeek.days.filter((d) => d !== weekday),
+            }
+          : prev.skippedWeek;
+      return {
+        ...prev,
+        weeklySchedule: nextSchedule,
+        weeklyGoalDays: assignedDaysCount || prev.weeklyGoalDays,
+        skippedWeek: cleanedSkipped,
+        activePlanId,
+        savedPlans: nextPlans,
+      };
+    });
+  };
+
+  const handleToggleSkipWeekday = (weekday: number) => {
+    const weekKey = getCurrentWeekKey();
+    setSettings((prev) => {
+      const existingDays =
+        prev.skippedWeek?.weekKey === weekKey ? prev.skippedWeek.days : [];
+      const alreadySkipped = existingDays.includes(weekday);
+      const nextDays = alreadySkipped
+        ? existingDays.filter((d) => d !== weekday)
+        : [...existingDays, weekday].sort((a, b) => a - b);
+      return {
+        ...prev,
+        skippedWeek: { weekKey, days: nextDays },
+      };
+    });
   };
 
   const handleChangeRoutineWeekday = (routineId: string, weekday: number | undefined) => {
@@ -1788,6 +1816,7 @@ export function App() {
                 onInstallApp={handleInstallApp}
                 onSelectPlan={handleSelectPlan}
                 onAssignWeekday={handleAssignWeekday}
+                onToggleSkipWeekday={handleToggleSkipWeekday}
                 onOpenAuth={(mode) => openAuthModal(mode)}
                 onOpenDisclosure={() => setDisclosureOpen(true)}
                 onOpenProfile={() => openProfileModal('FIGHTER')}

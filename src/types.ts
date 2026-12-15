@@ -236,6 +236,10 @@ export interface AppSettings {
   experienceLevel?: ExperienceLevel; // optional: starter | consistent | veteran
   accentTheme: AccentThemeId;
   weeklySchedule?: WeeklyScheduleMap; // 0 = Sun .. 6 = Sat -> routineId (recurring weekly lineup)
+  skippedWeek?: {
+    weekKey: string; // local Sunday YYYY-MM-DD (auto-resets every Sunday 12:00 AM)
+    days: number[]; // skipped weekday indices (0 = Sun .. 6 = Sat)
+  };
   calendarPlan?: Record<string, ScheduledCalendarItem[]>; // keyed by YYYY-MM-DD
   historyClearedAt?: string; // ISO timestamp: sessions completed before this are cleared across synced devices
   coachChatHistory?: CoachChatMessage[]; // persisted AI Coach chat thread synced across devices

@@ -16,6 +16,7 @@ import {
   TrendingUp,
   Trophy,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { getSessionActiveCalories } from '../data/catalog';
@@ -25,7 +26,7 @@ import {
 } from '../data/starterTemplates';
 import type { CloudUser } from '../lib/cloudSync';
 import type { AthleteProfile } from '../lib/progression';
-import { getStartOfCurrentWeekMs, isSameLocalDay } from '../lib/week';
+import { getCurrentWeekKey, getStartOfCurrentWeekMs, isSameLocalDay } from '../lib/week';
 import {
   cleanWorkoutTitle,
   resolveWeeklySchedule,
@@ -51,6 +52,7 @@ interface HomeViewProps {
   onInstallApp: () => Promise<boolean>;
   onSelectPlan: (planId: string) => void;
   onAssignWeekday: (weekday: number, routineId: string | null) => void;
+  onToggleSkipWeekday: (weekday: number) => void;
   onOpenAuth: (mode: AuthMode) => void;
   onOpenDisclosure: () => void;
   onOpenProfile: () => void;
@@ -84,6 +86,7 @@ export function HomeView({
   onInstallApp,
   onSelectPlan,
   onAssignWeekday,
+  onToggleSkipWeekday,
   onOpenAuth,
   onOpenDisclosure,
   onOpenProfile,
@@ -180,12 +183,18 @@ export function HomeView({
     }
   }
 
-  // Highlighted "UP NEXT" weekday: Today if assigned & unfinished, else first unfinished assigned day from Today forward
+  // Skipped weekdays for THIS week only (auto-resets every Sunday 12:00 AM)
+  const currentWeekKey = getCurrentWeekKey(nowDate);
+  const skippedDaysSet = new Set<number>(
+    settings.skippedWeek?.weekKey === currentWeekKey ? settings.skippedWeek.days : []
+  );
+
+  // Highlighted "UP NEXT" weekday: Today if assigned & unfinished & not skipped, else next unfinished & unskipped assigned day forward
   const todayDow = nowDate.getDay();
   const upNextWeekday = (() => {
     for (let offset = 0; offset < 7; offset++) {
       const d = (todayDow + offset) % 7;
-      if (weeklySchedule[d] && !matchedSessionByWeekday.has(d)) {
+      if (weeklySchedule[d] && !matchedSessionByWeekday.has(d) && !skippedDaysSet.has(d)) {
         return d;
       }
     }
@@ -504,6 +513,9 @@ export function HomeView({
                     <h2 className="font-display italic text-xl sm:text-3xl font-black uppercase leading-none text-white">
                       WEEKLY SCHEDULE
                     </h2>
+                    <p className="mt-0.5 text-[10px] font-bold text-[#7A7A86]">
+                      Tap a day badge to skip &amp; advance
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -558,7 +570,9 @@ export function HomeView({
                     );
                     const doneThisWeek = Boolean(weekSession);
                     const isToday = dow === todayDow;
-                    const isUpNext = Boolean(rt && !doneThisWeek && upNextWeekday === dow);
+                    const isSkipped = Boolean(rt && !doneThisWeek && skippedDaysSet.has(dow));
+                    const isUpNext = Boolean(rt && !doneThisWeek && !isSkipped && upNextWeekday === dow);
+                    const canToggleSkip = Boolean(rt && !doneThisWeek);
 
                     // Actual calendar date for this weekday in the current Sun..Sat week
                     const dayDate = new Date(weekStartMs + dow * 24 * 60 * 60 * 1000);
@@ -574,39 +588,74 @@ export function HomeView({
                         className={`flex items-center gap-2 sm:gap-3 px-2.5 py-2 sm:px-3.5 sm:py-2.5 transition-colors ${
                           doneThisWeek
                             ? 'bg-emerald-500/[0.07]'
-                            : isToday
+                            : isSkipped
+                            ? 'bg-rose-500/[0.08]'
+                            : isUpNext
                             ? 'bg-accent/[0.09]'
                             : 'bg-transparent hover:bg-white/[0.02]'
                         }`}
                       >
-                        {/* LEFT: Hard-Coded Day of Week (compact SUN + 12/15 on mobile, full SUNDAY + Dec 15 on desktop) */}
-                        <div className="flex items-center gap-2 sm:gap-2.5 w-[44px] sm:w-[172px] shrink-0">
+                        {/* LEFT: Hard-Coded Day of Week (tap badge on any uncompleted workout day to toggle Skipped red!) */}
+                        <button
+                          type="button"
+                          disabled={!canToggleSkip}
+                          onClick={() => {
+                            if (canToggleSkip) onToggleSkipWeekday(dow);
+                          }}
+                          title={
+                            !canToggleSkip
+                              ? undefined
+                              : isSkipped
+                              ? `Un-skip ${WEEKDAY_FULL[dow]}`
+                              : `Tap to skip ${WEEKDAY_FULL[dow]} & move Up Next forward`
+                          }
+                          className={`flex items-center gap-2 sm:gap-2.5 w-[44px] sm:w-[172px] shrink-0 text-left ${
+                            canToggleSkip
+                              ? 'cursor-pointer active:scale-95 transition-transform group'
+                              : 'cursor-default'
+                          }`}
+                        >
                           <div
-                            className={`flex flex-col items-center justify-center w-[44px] sm:w-9 h-[38px] sm:h-9 rounded-lg sm:rounded-xl shrink-0 leading-none ${
+                            className={`flex flex-col items-center justify-center w-[44px] sm:w-9 h-[38px] sm:h-9 rounded-lg sm:rounded-xl shrink-0 leading-none transition-colors ${
                               doneThisWeek
                                 ? 'bg-emerald-500 text-[#09090B] shadow-[0_0_10px_rgba(16,185,129,0.4)]'
-                                : isToday
+                                : isSkipped
+                                ? 'bg-rose-500 text-white shadow-[0_0_10px_rgba(244,63,94,0.45)]'
+                                : isUpNext
                                 ? 'bg-accent text-accent-ink shadow-accent-soft'
+                                : isToday
+                                ? 'border border-accent/45 bg-accent/15 text-accent'
+                                : canToggleSkip
+                                ? 'bg-white/7 text-[#A1A1AA] group-hover:bg-rose-500/20 group-hover:text-rose-300'
                                 : 'bg-white/7 text-[#A1A1AA]'
                             }`}
                           >
-                            {/* Mobile: SUN + check/date inside the compact left tile */}
+                            {/* Mobile: SUN + check/skip/next/date inside the compact left tile */}
                             <span className="sm:hidden inline-flex items-center gap-0.5 font-mono-num text-[10px] font-black tracking-wide">
                               {doneThisWeek && <Check className="w-2.5 h-2.5 stroke-[3.5]" />}
+                              {isSkipped && <X className="w-2.5 h-2.5 stroke-[3.5]" />}
                               {WEEKDAY_LABELS[dow]}
                             </span>
                             <span
                               className={`sm:hidden mt-0.5 font-mono-num text-[8px] font-extrabold ${
-                                doneThisWeek || isToday ? 'opacity-85' : 'text-[#7A7A86]'
+                                doneThisWeek || isSkipped || isUpNext ? 'opacity-90' : 'text-[#7A7A86]'
                               }`}
                             >
-                              {isToday && !doneThisWeek ? 'TODAY' : dateNumeric}
+                              {isSkipped
+                                ? 'SKIP'
+                                : isUpNext
+                                ? isToday
+                                  ? 'TODAY'
+                                  : 'NEXT'
+                                : dateNumeric}
                             </span>
 
                             {/* Desktop: clean icon or 3-letter code */}
                             <span className="hidden sm:inline-flex items-center justify-center font-mono-num text-[10px] font-black tracking-wider">
                               {doneThisWeek ? (
                                 <Check className="w-4 h-4 stroke-[3.2]" />
+                              ) : isSkipped ? (
+                                <X className="w-4 h-4 stroke-[3.2]" />
                               ) : (
                                 WEEKDAY_LABELS[dow]
                               )}
@@ -620,16 +669,23 @@ export function HomeView({
                                 className={`font-display italic text-lg font-black uppercase leading-none ${
                                   doneThisWeek
                                     ? 'text-emerald-300'
-                                    : isToday
+                                    : isSkipped
+                                    ? 'text-rose-400 line-through'
+                                    : isUpNext
                                     ? 'text-accent'
                                     : 'text-white'
                                 }`}
                               >
                                 {WEEKDAY_FULL[dow]}
                               </span>
-                              {isToday && !doneThisWeek && (
+                              {isSkipped && (
+                                <span className="rounded bg-rose-500 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-white">
+                                  SKIPPED
+                                </span>
+                              )}
+                              {!isSkipped && isUpNext && (
                                 <span className="rounded bg-accent px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-accent-ink">
-                                  TODAY
+                                  {isToday ? 'TODAY' : 'UP NEXT'}
                                 </span>
                               )}
                               {doneToday && (
@@ -641,9 +697,10 @@ export function HomeView({
                             <p className="mt-0.5 font-mono-num text-[10px] font-bold text-[#7A7A86]">
                               {dateShort}
                               {doneThisWeek && !doneToday ? ' • Done' : ''}
+                              {isSkipped ? ' • Tap to undo' : ''}
                             </p>
                           </div>
-                        </div>
+                        </button>
 
                         {/* MIDDLE: Separate Workout Dropdown + Compact Stats when Done */}
                         <div className="flex-1 min-w-0 space-y-0.5 sm:space-y-1">
@@ -656,7 +713,9 @@ export function HomeView({
                                 ? 'border-white/8 bg-[#121218] text-[#7A7A86] hover:border-white/20 hover:text-white'
                                 : doneThisWeek
                                 ? 'border-emerald-500/30 bg-[#0F1B16] text-emerald-200'
-                                : isToday
+                                : isSkipped
+                                ? 'border-rose-500/35 bg-[#1B0F13] text-rose-200/75'
+                                : isUpNext
                                 ? 'border-accent/45 bg-[#19160E] text-white'
                                 : 'border-white/12 bg-[#14141B] text-white hover:border-accent/45'
                             }`}
