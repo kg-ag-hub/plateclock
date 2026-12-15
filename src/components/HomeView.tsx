@@ -588,13 +588,13 @@ export function HomeView({
                         key={dow}
                         className={`flex items-center gap-2 sm:gap-3 px-2.5 py-2 sm:px-3.5 sm:py-2.5 transition-colors ${
                           doneThisWeek
-                            ? 'bg-emerald-500/[0.09]'
+                            ? 'bg-emerald-500/[0.13]'
                             : isSkipped
                             ? 'bg-rose-500/[0.08]'
                             : isUpNext
                             ? 'bg-accent/[0.09]'
                             : isRestDay
-                            ? 'bg-emerald-500/[0.035]'
+                            ? 'bg-teal-400/[0.07]'
                             : 'bg-transparent hover:bg-white/[0.02]'
                         }`}
                       >
@@ -621,13 +621,13 @@ export function HomeView({
                           <div
                             className={`flex flex-col items-center justify-center w-[44px] sm:w-9 h-[38px] sm:h-9 rounded-lg sm:rounded-xl shrink-0 leading-none transition-colors ${
                               doneThisWeek
-                                ? 'bg-emerald-500 text-[#09090B] shadow-[0_0_10px_rgba(16,185,129,0.4)]'
+                                ? 'bg-emerald-500 text-[#09090B] shadow-[0_0_10px_rgba(16,185,129,0.45)]'
                                 : isSkipped
                                 ? 'bg-rose-500 text-white shadow-[0_0_10px_rgba(244,63,94,0.45)]'
                                 : isUpNext
                                 ? 'bg-accent text-accent-ink shadow-accent-soft'
                                 : isRestDay
-                                ? 'border border-emerald-500/25 bg-emerald-500/12 text-emerald-300/80'
+                                ? 'border border-dashed border-teal-400/50 bg-teal-400/18 text-teal-200'
                                 : isToday
                                 ? 'border border-accent/45 bg-accent/15 text-accent'
                                 : canToggleSkip
@@ -635,7 +635,7 @@ export function HomeView({
                                 : 'bg-white/7 text-[#A1A1AA]'
                             }`}
                           >
-                            {/* Mobile: SUN + check/skip/next/date inside the compact left tile */}
+                            {/* Mobile: SUN + check/skip/next/rest/date inside the compact left tile */}
                             <span className="sm:hidden inline-flex items-center gap-0.5 font-mono-num text-[10px] font-black tracking-wide">
                               {doneThisWeek && <Check className="w-2.5 h-2.5 stroke-[3.5]" />}
                               {isSkipped && <X className="w-2.5 h-2.5 stroke-[3.5]" />}
@@ -646,7 +646,7 @@ export function HomeView({
                                 doneThisWeek || isSkipped || isUpNext
                                   ? 'opacity-90'
                                   : isRestDay
-                                  ? 'text-emerald-300/65'
+                                  ? 'text-teal-200/85'
                                   : 'text-[#7A7A86]'
                               }`}
                             >
@@ -656,8 +656,10 @@ export function HomeView({
                                 ? isToday
                                   ? 'TODAY'
                                   : 'NEXT'
-                                : isRestDay && isToday
-                                ? 'TODAY'
+                                : isRestDay
+                                ? isToday
+                                  ? 'TODAY'
+                                  : 'REST'
                                 : dateNumeric}
                             </span>
 
@@ -685,7 +687,7 @@ export function HomeView({
                                     : isUpNext
                                     ? 'text-accent'
                                     : isRestDay
-                                    ? 'text-emerald-300/75'
+                                    ? 'text-teal-300/90'
                                     : 'text-white'
                                 }`}
                               >
@@ -702,7 +704,7 @@ export function HomeView({
                                 </span>
                               )}
                               {isRestDay && (
-                                <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-emerald-300/80">
+                                <span className="rounded border border-dashed border-teal-400/45 bg-teal-400/15 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-teal-200">
                                   {isToday ? 'TODAY • REST' : 'REST'}
                                 </span>
                               )}
@@ -729,9 +731,9 @@ export function HomeView({
                             aria-label={`Workout assigned to ${WEEKDAY_FULL[dow]}`}
                             className={`w-full rounded-lg sm:rounded-xl border px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
                               !rt
-                                ? 'border-emerald-500/20 bg-[#0D1512] text-emerald-300/75 hover:border-emerald-400/40 hover:text-emerald-200'
+                                ? 'border-teal-400/30 bg-[#0D1E1C] text-teal-200/90 hover:border-teal-300/50 hover:text-teal-100'
                                 : doneThisWeek
-                                ? 'border-emerald-500/30 bg-[#0F1B16] text-emerald-200'
+                                ? 'border-emerald-500/40 bg-[#0D2118] text-emerald-200'
                                 : isSkipped
                                 ? 'border-rose-500/35 bg-[#1B0F13] text-rose-200/75'
                                 : isUpNext
