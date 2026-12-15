@@ -1722,8 +1722,8 @@ export function App() {
                   setSettings((prev) => ({ ...prev, autoStartRestTimer: next }));
                   if (!next) handleSkipRest();
                 }}
-                onOpenPlateCalc={(initialWeight, onApply) =>
-                  setPlateCalcModal({ open: true, initialWeight, onApply })
+                onOpenPlateCalc={(initialWeight, onApply, initialBarId) =>
+                  setPlateCalcModal({ open: true, initialWeight, onApply, initialBarId })
                 }
                 onCreateCustomExercise={(ex) =>
                   setCustomExercises((prev) => [...prev, ex])

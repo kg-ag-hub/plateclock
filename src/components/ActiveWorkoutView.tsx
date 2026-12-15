@@ -61,7 +61,11 @@ interface ActiveWorkoutViewProps {
   lockScreenPerm?: LockScreenPermission;
   onEnableLockScreen?: () => void;
   onToggleAutoTimer: () => void;
-  onOpenPlateCalc: (initialWeight?: number, onApply?: (w: number) => void) => void;
+  onOpenPlateCalc: (
+    initialWeight?: number,
+    onApply?: (w: number) => void,
+    initialBarId?: string
+  ) => void;
   onCreateCustomExercise: (ex: ExerciseDef) => void;
   onFinishWorkout: () => void;
   onDiscardWorkout: () => void;
@@ -271,6 +275,29 @@ export function ActiveWorkoutView({
         ),
       });
     }
+  };
+
+  const suggestBarId = (exId: string): string => {
+    const id = exId.toLowerCase();
+    if (id.includes('curl') || id.includes('skull') || id.includes('forearm')) {
+      return 'curl';
+    }
+    return 'olympic';
+  };
+
+  const applyWeightToRemainingSets = (exIdx: number, weight: number) => {
+    const clean = Math.max(0, weight);
+    const nextExercises = active.exercises.map((ex, ei) => {
+      if (ei !== exIdx) return ex;
+      const hasUnfinished = ex.sets.some((s) => !s.completed);
+      return {
+        ...ex,
+        sets: ex.sets.map((s) =>
+          !hasUnfinished || !s.completed ? { ...s, weight: clean } : s
+        ),
+      };
+    });
+    onUpdateActive({ ...active, exercises: nextExercises });
   };
 
   const updateSetField = (
@@ -1354,7 +1381,24 @@ export function ActiveWorkoutView({
 
                               {/* Inline editor actions */}
                               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {!isCardio && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onOpenPlateCalc(
+                                          s.weight || (settings.unit === 'kg' ? 60 : 135),
+                                          (calculatedWeight) =>
+                                            updateSetField(exIdx, setIdx, 'weight', calculatedWeight),
+                                          suggestBarId(ex.exerciseId)
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/12 px-2.5 py-1.5 text-[10px] font-black uppercase text-accent active:scale-95"
+                                    >
+                                      <Calculator className="w-3 h-3" />
+                                      Plate Calc
+                                    </button>
+                                  )}
                                   {setIdx === 0 && ex.sets.length > 1 && (
                                     <button
                                       type="button"
@@ -1394,15 +1438,37 @@ export function ActiveWorkoutView({
                     })}
 
                     {/* Clean Compact Helper Row */}
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => addSetToExercise(exIdx)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-white/80 hover:text-white active:scale-95"
-                      >
-                        <Plus className="w-3 h-3" />
-                        Add Set
-                      </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => addSetToExercise(exIdx)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-white/80 hover:text-white active:scale-95"
+                        >
+                          <Plus className="w-3 h-3" />
+                          Add Set
+                        </button>
+                        {!isCardio && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const currentSet =
+                                ex.sets.find((st) => !st.completed) ?? ex.sets[0];
+                              onOpenPlateCalc(
+                                currentSet?.weight || (settings.unit === 'kg' ? 60 : 135),
+                                (calculatedWeight) =>
+                                  applyWeightToRemainingSets(exIdx, calculatedWeight),
+                                suggestBarId(ex.exerciseId)
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 rounded-xl border border-accent/30 bg-accent/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-accent hover:bg-accent/20 active:scale-95"
+                            title="Calculate barbell plates and apply weight to remaining sets"
+                          >
+                            <Calculator className="w-3 h-3" />
+                            Plates
+                          </button>
+                        )}
+                      </div>
                       {settings.autoStartRestTimer && (
                         <button
                           type="button"
