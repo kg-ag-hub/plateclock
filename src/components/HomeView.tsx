@@ -594,7 +594,7 @@ export function HomeView({
                             : isUpNext
                             ? 'bg-accent/[0.09]'
                             : isRestDay
-                            ? 'bg-teal-400/[0.07]'
+                            ? 'bg-[#141917]'
                             : 'bg-transparent hover:bg-white/[0.02]'
                         }`}
                       >
@@ -627,7 +627,7 @@ export function HomeView({
                                 : isUpNext
                                 ? 'bg-accent text-accent-ink shadow-accent-soft'
                                 : isRestDay
-                                ? 'border border-dashed border-teal-400/50 bg-teal-400/18 text-teal-200'
+                                ? 'border border-[#4B5E56] bg-[#1E2723] text-[#9EB3A9]'
                                 : isToday
                                 ? 'border border-accent/45 bg-accent/15 text-accent'
                                 : canToggleSkip
@@ -646,7 +646,7 @@ export function HomeView({
                                 doneThisWeek || isSkipped || isUpNext
                                   ? 'opacity-90'
                                   : isRestDay
-                                  ? 'text-teal-200/85'
+                                  ? 'text-[#7F948B]'
                                   : 'text-[#7A7A86]'
                               }`}
                             >
@@ -687,7 +687,7 @@ export function HomeView({
                                     : isUpNext
                                     ? 'text-accent'
                                     : isRestDay
-                                    ? 'text-teal-300/90'
+                                    ? 'text-[#96ABA1]'
                                     : 'text-white'
                                 }`}
                               >
@@ -704,7 +704,7 @@ export function HomeView({
                                 </span>
                               )}
                               {isRestDay && (
-                                <span className="rounded border border-dashed border-teal-400/45 bg-teal-400/15 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-teal-200">
+                                <span className="rounded border border-[#465951] bg-[#1D2622] px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-[#8FA89D]">
                                   {isToday ? 'TODAY • REST' : 'REST'}
                                 </span>
                               )}
@@ -731,7 +731,7 @@ export function HomeView({
                             aria-label={`Workout assigned to ${WEEKDAY_FULL[dow]}`}
                             className={`w-full rounded-lg sm:rounded-xl border px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
                               !rt
-                                ? 'border-teal-400/30 bg-[#0D1E1C] text-teal-200/90 hover:border-teal-300/50 hover:text-teal-100'
+                                ? 'border-[#34423C] bg-[#151B18] text-[#93A89E] hover:border-[#4D635A] hover:text-[#BDD1C7]'
                                 : doneThisWeek
                                 ? 'border-emerald-500/40 bg-[#0D2118] text-emerald-200'
                                 : isSkipped
