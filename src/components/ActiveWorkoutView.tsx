@@ -19,7 +19,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   getExerciseNudge,
 } from '../lib/aiCoach';
@@ -122,6 +122,47 @@ export function ActiveWorkoutView({
     const firstPending = active.exercises.find((ex) => !ex.skipped && !isExDone(ex));
     return firstPending?.id ?? active.exercises[0]?.id ?? null;
   });
+
+  const stickyHudRef = useRef<HTMLDivElement | null>(null);
+  const pendingScrollRef = useRef<{ exId: string | null; active: boolean }>({
+    exId: null,
+    active: false,
+  });
+
+  const advanceAndScrollTo = (nextId: string | null) => {
+    pendingScrollRef.current = { exId: nextId, active: true };
+    setExpandedExId(nextId);
+  };
+
+  // Run scroll strictly AFTER React collapses the old exercise and expands the next one!
+  useEffect(() => {
+    if (!pendingScrollRef.current.active) return;
+    const targetId = pendingScrollRef.current.exId;
+    pendingScrollRef.current = { exId: null, active: false };
+
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        if (!targetId) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        const el = document.getElementById(`exercise-card-${targetId}`);
+        if (!el) return;
+        const hudBottom = stickyHudRef.current?.getBoundingClientRect().bottom ?? 180;
+        const targetTop = Math.max(
+          0,
+          window.scrollY + el.getBoundingClientRect().top - hudBottom - 10
+        );
+        window.scrollTo({ top: targetTop, behavior: 'smooth' });
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [expandedExId]);
 
   useEffect(() => {
     const syncElapsed = () => {
@@ -442,7 +483,7 @@ export function ActiveWorkoutView({
         },
       ],
     });
-    setExpandedExId(newId);
+    advanceAndScrollTo(newId);
     setPickerOpen(false);
   };
 
@@ -454,15 +495,11 @@ export function ActiveWorkoutView({
     );
     onUpdateActive({ ...active, exercises: nextList });
     playSetLockSound(settings.soundEnabled, settings.hapticsEnabled);
-    // Collapse finished exercise and smoothly expand next pending exercise
+    // Collapse finished exercise, expand next pending exercise, and scroll cleanly below sticky HUD
     const nextId = findNextPendingExId(nextList, exIdx);
     window.setTimeout(() => {
-      setExpandedExId(nextId);
-      if (nextId) {
-        const el = document.getElementById(`exercise-card-${nextId}`);
-        el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-    }, 220);
+      advanceAndScrollTo(nextId);
+    }, 180);
   };
 
   const handleFinishExerciseEarly = (exIdx: number) => {
@@ -476,7 +513,7 @@ export function ActiveWorkoutView({
     // If they already rated effort, advance immediately; otherwise keep open 1 beat so they can tap Easy / Medium / Challenging!
     if (target.effort) {
       const nextId = findNextPendingExId(nextList, exIdx);
-      setExpandedExId(nextId);
+      advanceAndScrollTo(nextId);
     }
   };
 
@@ -488,7 +525,7 @@ export function ActiveWorkoutView({
     );
     onUpdateActive({ ...active, exercises: nextList });
     const nextId = findNextPendingExId(nextList, exIdx);
-    setExpandedExId(nextId);
+    advanceAndScrollTo(nextId);
   };
 
   const handleRestoreExercise = (exIdx: number) => {
@@ -500,7 +537,7 @@ export function ActiveWorkoutView({
         i === exIdx ? { ...ex, skipped: false, doneEarly: false } : ex
       ),
     });
-    setExpandedExId(target.id);
+    advanceAndScrollTo(target.id);
   };
 
   const handleConfirmSetWithFlow = (exIdx: number, setIdx: number) => {
@@ -532,12 +569,8 @@ export function ActiveWorkoutView({
       );
       const nextId = findNextPendingExId(simulated, exIdx);
       window.setTimeout(() => {
-        setExpandedExId(nextId);
-        if (nextId) {
-          const el = document.getElementById(`exercise-card-${nextId}`);
-          el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-      }, 360);
+        advanceAndScrollTo(nextId);
+      }, 280);
     }
   };
 
@@ -567,23 +600,19 @@ export function ActiveWorkoutView({
     if (nextCompleted) {
       playSetLockSound(settings.soundEnabled, settings.hapticsEnabled);
       if (expandedExId === target.id) {
-        setExpandedExId(findNextPendingExId(nextList, exIdx));
+        advanceAndScrollTo(findNextPendingExId(nextList, exIdx));
       }
     }
   };
 
   const handleJumpToExercise = (exerciseInstanceId: string) => {
-    setExpandedExId(exerciseInstanceId);
-    window.setTimeout(() => {
-      const el = document.getElementById(`exercise-card-${exerciseInstanceId}`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 40);
+    advanceAndScrollTo(exerciseInstanceId);
   };
 
   return (
     <div className="pb-44 md:pb-12">
       {/* Sticky Studio Live HUD (Compact & 100% Legible on Cover Screen) */}
-      <div className="sticky top-0 z-30 border-b border-white/10 bg-[#09090B]/95 backdrop-blur-md">
+      <div ref={stickyHudRef} className="sticky top-0 z-30 border-b border-white/10 bg-[#09090B]/95 backdrop-blur-md">
         <div className="px-3 md:px-6 pt-2.5 pb-2 md:py-3">
           {/* Row 1: Live Badge + Compact Action Icons + FINISH */}
           <div className="flex items-center justify-between gap-2">
@@ -962,7 +991,7 @@ export function ActiveWorkoutView({
               >
                 <button
                   type="button"
-                  onClick={() => setExpandedExId(isExpanded ? null : ex.id)}
+                  onClick={() => (isExpanded ? setExpandedExId(null) : advanceAndScrollTo(ex.id))}
                   className="flex flex-1 items-center gap-2.5 min-w-0 text-left"
                 >
                   {/* Number Badge OR Emerald Green Checkmark OR Skipped Dash */}
