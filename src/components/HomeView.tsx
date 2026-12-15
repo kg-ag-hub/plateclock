@@ -3,7 +3,6 @@ import {
   Award,
   Calendar,
   Check,
-  CheckCircle2,
   Clock,
   Download,
   Dumbbell,
@@ -79,7 +78,7 @@ export function HomeView({
   sessions,
   profile,
   cloudUser,
-  cloudSyncStatus,
+  cloudSyncStatus: _cloudSyncStatus,
   canInstallNative,
   isInstalledApp,
   onInstallApp,
@@ -211,14 +210,9 @@ export function HomeView({
           <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] font-black tracking-[0.22em] text-accent">
-                  PlateClock • {profile.rankTitle}
+                  {profile.rankTitle}
                 </span>
-                {cloudUser ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-black uppercase text-emerald-300">
-                    <CheckCircle2 className="w-3 h-3" />
-                    {cloudSyncStatus === 'syncing' ? 'Syncing…' : 'Synced'}
-                  </span>
-                ) : (
+                {!cloudUser && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/6 px-2 py-0.5 text-[10px] font-bold uppercase text-[#A1A1AA]">
                     Guest Mode • Explore Free
                   </span>
