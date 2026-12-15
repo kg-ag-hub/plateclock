@@ -570,6 +570,7 @@ export function HomeView({
                     );
                     const doneThisWeek = Boolean(weekSession);
                     const isToday = dow === todayDow;
+                    const isRestDay = !rt && !doneThisWeek;
                     const isSkipped = Boolean(rt && !doneThisWeek && skippedDaysSet.has(dow));
                     const isUpNext = Boolean(rt && !doneThisWeek && !isSkipped && upNextWeekday === dow);
                     const canToggleSkip = Boolean(rt && !doneThisWeek);
@@ -587,11 +588,13 @@ export function HomeView({
                         key={dow}
                         className={`flex items-center gap-2 sm:gap-3 px-2.5 py-2 sm:px-3.5 sm:py-2.5 transition-colors ${
                           doneThisWeek
-                            ? 'bg-emerald-500/[0.07]'
+                            ? 'bg-emerald-500/[0.09]'
                             : isSkipped
                             ? 'bg-rose-500/[0.08]'
                             : isUpNext
                             ? 'bg-accent/[0.09]'
+                            : isRestDay
+                            ? 'bg-emerald-500/[0.035]'
                             : 'bg-transparent hover:bg-white/[0.02]'
                         }`}
                       >
@@ -623,6 +626,8 @@ export function HomeView({
                                 ? 'bg-rose-500 text-white shadow-[0_0_10px_rgba(244,63,94,0.45)]'
                                 : isUpNext
                                 ? 'bg-accent text-accent-ink shadow-accent-soft'
+                                : isRestDay
+                                ? 'border border-emerald-500/25 bg-emerald-500/12 text-emerald-300/80'
                                 : isToday
                                 ? 'border border-accent/45 bg-accent/15 text-accent'
                                 : canToggleSkip
@@ -638,7 +643,11 @@ export function HomeView({
                             </span>
                             <span
                               className={`sm:hidden mt-0.5 font-mono-num text-[8px] font-extrabold ${
-                                doneThisWeek || isSkipped || isUpNext ? 'opacity-90' : 'text-[#7A7A86]'
+                                doneThisWeek || isSkipped || isUpNext
+                                  ? 'opacity-90'
+                                  : isRestDay
+                                  ? 'text-emerald-300/65'
+                                  : 'text-[#7A7A86]'
                               }`}
                             >
                               {isSkipped
@@ -647,6 +656,8 @@ export function HomeView({
                                 ? isToday
                                   ? 'TODAY'
                                   : 'NEXT'
+                                : isRestDay && isToday
+                                ? 'TODAY'
                                 : dateNumeric}
                             </span>
 
@@ -673,6 +684,8 @@ export function HomeView({
                                     ? 'text-rose-400 line-through'
                                     : isUpNext
                                     ? 'text-accent'
+                                    : isRestDay
+                                    ? 'text-emerald-300/75'
                                     : 'text-white'
                                 }`}
                               >
@@ -688,6 +701,11 @@ export function HomeView({
                                   {isToday ? 'TODAY' : 'UP NEXT'}
                                 </span>
                               )}
+                              {isRestDay && (
+                                <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-emerald-300/80">
+                                  {isToday ? 'TODAY • REST' : 'REST'}
+                                </span>
+                              )}
                               {doneToday && (
                                 <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-[#09090B]">
                                   DONE
@@ -698,6 +716,7 @@ export function HomeView({
                               {dateShort}
                               {doneThisWeek && !doneToday ? ' • Done' : ''}
                               {isSkipped ? ' • Tap to undo' : ''}
+                              {isRestDay ? ' • Recovery' : ''}
                             </p>
                           </div>
                         </button>
@@ -710,7 +729,7 @@ export function HomeView({
                             aria-label={`Workout assigned to ${WEEKDAY_FULL[dow]}`}
                             className={`w-full rounded-lg sm:rounded-xl border px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
                               !rt
-                                ? 'border-white/8 bg-[#121218] text-[#7A7A86] hover:border-white/20 hover:text-white'
+                                ? 'border-emerald-500/20 bg-[#0D1512] text-emerald-300/75 hover:border-emerald-400/40 hover:text-emerald-200'
                                 : doneThisWeek
                                 ? 'border-emerald-500/30 bg-[#0F1B16] text-emerald-200'
                                 : isSkipped
