@@ -98,6 +98,29 @@ export function ExerciseStickFigure({
         </>
       )}
 
+      {kind === 'sidefly' && (
+        <>
+          {/* Standing upright body */}
+          <circle cx="32" cy="14" r="4.5" fill={body} />
+          <line x1="32" y1="19" x2="32" y2="39" stroke={body} strokeWidth="3.2" />
+          <line x1="32" y1="39" x2="26" y2="56" stroke={body} strokeWidth="3.2" />
+          <line x1="32" y1="39" x2="38" y2="56" stroke={body} strokeWidth="3.2" />
+          {/* Both arms lifted straight out to the sides */}
+          <line x1="32" y1="24" x2="12" y2="24" stroke={body} strokeWidth="3" />
+          <line x1="32" y1="24" x2="52" y2="24" stroke={body} strokeWidth="3" />
+          {/* Left & right dumbbells */}
+          <line x1="10" y1="19" x2="10" y2="29" stroke={accent} strokeWidth="3.2" />
+          <circle cx="10" cy="19" r="2.2" fill={accent} />
+          <circle cx="10" cy="29" r="2.2" fill={accent} />
+          <line x1="54" y1="19" x2="54" y2="29" stroke={accent} strokeWidth="3.2" />
+          <circle cx="54" cy="19" r="2.2" fill={accent} />
+          <circle cx="54" cy="29" r="2.2" fill={accent} />
+          {/* Subtle upward arc motion cues */}
+          <path d="M16 36 Q13 32 14 28" stroke={accent} strokeWidth="1.8" opacity="0.7" />
+          <path d="M48 36 Q51 32 50 28" stroke={accent} strokeWidth="1.8" opacity="0.7" />
+        </>
+      )}
+
       {kind === 'curl' && (
         <>
           {/* Standing lifter */}

@@ -30,6 +30,7 @@ export type StickFigureKind =
   | 'forearm'
   | 'press'
   | 'pushpress'
+  | 'sidefly'
   | 'crunch'
   | 'situp'
   | 'toelift'
