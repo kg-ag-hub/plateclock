@@ -59,7 +59,7 @@ function getRankTitle(level: number): string {
 }
 
 function xpRequiredForLevel(level: number): number {
-  return Math.round((450 * Math.pow(1.245, Math.max(0, level - 1))) / 50) * 50;
+  return Math.round((750 * Math.pow(1.155, Math.max(0, level - 1))) / 50) * 50;
 }
 
 function levelFromXP(totalXP: number): number {
@@ -80,11 +80,11 @@ function calcSessionXP(row: SessionRow, unit: 'lbs' | 'kg'): number {
     payload = {};
   }
 
-  const base = 120;
-  const setXP = (row.total_sets || 0) * 10;
-  const volDivisor = unit === 'kg' ? 50 : 100;
-  const volumeXP = Math.floor((row.total_volume || 0) / volDivisor);
-  const prXP = Array.isArray(payload.prs) ? payload.prs.length * 150 : 0;
+  const base = 100;
+  const setXP = (row.total_sets || 0) * 6;
+  const volDivisor = unit === 'kg' ? 200 : 400;
+  const volumeXP = Math.min(120, Math.floor((row.total_volume || 0) / volDivisor));
+  const prXP = Array.isArray(payload.prs) ? Math.min(150, payload.prs.length * 50) : 0;
 
   let cardioDist = 0;
   if (Array.isArray(payload.exercises)) {
@@ -98,12 +98,12 @@ function calcSessionXP(row: SessionRow, unit: 'lbs' | 'kg'): number {
       }
     }
   }
-  const cardioXP = Math.round(cardioDist * 40);
+  const cardioXP = Math.min(150, Math.round(cardioDist * 25));
 
   const classLoad = payload.groupClass?.trainingLoad;
   const classXP =
     typeof classLoad === 'number' && Number.isFinite(classLoad)
-      ? Math.round(classLoad * 0.45)
+      ? Math.min(200, Math.round(classLoad * 0.35))
       : 0;
 
   return base + setXP + volumeXP + prXP + cardioXP + classXP;

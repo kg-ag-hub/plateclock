@@ -40,30 +40,30 @@ export function getRankTitle(level: number): string {
 }
 
 export function calculateSessionXP(session: WorkoutSession, unit: 'lbs' | 'kg'): number {
-  const base = 120;
-  const setXP = session.totalSets * 10;
-  const volDivisor = unit === 'kg' ? 50 : 100;
-  const volumeXP = Math.floor(session.totalVolume / volDivisor);
-  const prXP = session.prs.length * 150;
+  const base = 100;
+  const setXP = (session.totalSets || 0) * 6;
+  const volDivisor = unit === 'kg' ? 200 : 400;
+  const volumeXP = Math.min(120, Math.floor((session.totalVolume || 0) / volDivisor));
+  const prXP = Math.min(150, session.prs.length * 50);
   const cardioDist = session.exercises
     .filter((e) => e.trackingMode === 'distance_time')
     .reduce(
       (sum, e) => sum + e.sets.filter((s) => s.completed).reduce((d, s) => d + s.weight, 0),
       0
     );
-  const cardioXP = Math.round(cardioDist * 40);
+  const cardioXP = Math.min(150, Math.round(cardioDist * 25));
   // Fair XP credit for Group Class check-ins based on sRPE Training Load (duration * effort)
   const classXP = session.groupClass
-    ? Math.round(session.groupClass.trainingLoad * 0.45)
+    ? Math.min(200, Math.round(session.groupClass.trainingLoad * 0.35))
     : 0;
   return base + setXP + volumeXP + prXP + cardioXP + classXP;
 }
 
 export function xpRequiredForLevel(level: number): number {
   // Exponential 1-year progression curve:
-  // Early levels feel snappy (LVL 2 on Day 1: 450 XP), while LVL 20 Dream Match Final Boss
-  // takes ~115,000 cumulative XP (~210–250 workouts = a full year of dedicated training!).
-  return Math.round((450 * Math.pow(1.245, Math.max(0, level - 1))) / 50) * 50;
+  // ~280 XP/workout avg -> LVL 2 after ~3 workouts (Week 1), LVL 6 at 1 month,
+  // LVL 15 at 6 months, and LVL 20 Dream Match Legend at ~70,000 XP (~245 workouts = 1 full year!).
+  return Math.round((750 * Math.pow(1.155, Math.max(0, level - 1))) / 50) * 50;
 }
 
 export function totalXpForLevel(targetLevel: number): number {
