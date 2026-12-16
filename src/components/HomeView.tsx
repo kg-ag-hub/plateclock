@@ -9,6 +9,7 @@ import {
   Flame,
   LogIn,
   Play,
+  Plus,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
@@ -28,6 +29,7 @@ import type { CloudUser } from '../lib/cloudSync';
 import type { AthleteProfile } from '../lib/progression';
 import { getCurrentWeekKey, getStartOfCurrentWeekMs, isSameLocalDay } from '../lib/week';
 import {
+  buildPlanCategories,
   cleanWorkoutTitle,
   resolveWeeklySchedule,
   WEEKDAY_FULL,
@@ -50,8 +52,8 @@ interface HomeViewProps {
   canInstallNative: boolean;
   isInstalledApp: boolean;
   onInstallApp: () => Promise<boolean>;
-  onSelectPlan: (planId: string) => void;
-  onAssignWeekday: (weekday: number, routineId: string | null) => void;
+  onUpdateWeekdaySlot: (weekday: number, slotIdx: number, routineId: string | null) => void;
+  onAddWeekdayRoutine: (weekday: number, routineId: string) => void;
   onToggleSkipWeekday: (weekday: number) => void;
   onOpenAuth: (mode: AuthMode) => void;
   onOpenDisclosure: () => void;
@@ -84,8 +86,8 @@ export function HomeView({
   canInstallNative,
   isInstalledApp,
   onInstallApp,
-  onSelectPlan,
-  onAssignWeekday,
+  onUpdateWeekdaySlot,
+  onAddWeekdayRoutine,
   onToggleSkipWeekday,
   onOpenAuth,
   onOpenDisclosure,
@@ -112,11 +114,35 @@ export function HomeView({
 
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [showStartersForActive, setShowStartersForActive] = useState(false);
+  const [addingSlotForDay, setAddingSlotForDay] = useState<number | null>(null);
 
   const isMobileDevice =
     typeof navigator !== 'undefined' &&
     /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   const showInstallButton = !isInstalledApp;
+
+  // Build unified Plan Categories across ALL saved plans (Plans = Categories for the single Weekly Schedule!)
+  const planCategories = buildPlanCategories(
+    savedPlans,
+    activePlanId,
+    routines,
+    settings.planName
+  );
+  const allRoutines = planCategories.flatMap((cat) => cat.routines);
+  const routinesById = new Map(allRoutines.map((rt) => [rt.id, rt]));
+
+  // Build short, clean labels per category (only append "(2)" if the same category has duplicate titles)
+  const optionLabelById = new Map<string, string>();
+  for (const cat of planCategories) {
+    const seen = new Map<string, number>();
+    for (const opt of cat.routines) {
+      const base = cleanWorkoutTitle(opt.name);
+      const key = base.toUpperCase();
+      const count = (seen.get(key) ?? 0) + 1;
+      seen.set(key, count);
+      optionLabelById.set(opt.id, count === 1 ? base : `${base} (${count})`);
+    }
+  }
 
   // Weekly stats (resets every Sunday 12:00 AM local time)
   const nowDate = new Date();
@@ -125,62 +151,79 @@ export function HomeView({
   const weekSessions = realSessions.filter(
     (s) => new Date(s.completedAt).getTime() >= weekStartMs
   );
-  const weeklySchedule = resolveWeeklySchedule(routines, settings.weeklySchedule);
-  const routinesById = new Map(routines.map((rt) => [rt.id, rt]));
-  const assignedDaysCount = WEEKDAY_ORDER.filter((d) => Boolean(weeklySchedule[d])).length;
-  const goalDays = Math.max(1, assignedDaysCount || settings.weeklyGoalDays || routines.length || 4);
+  const weeklySchedule = resolveWeeklySchedule(allRoutines, settings.weeklySchedule, routines);
+  const totalScheduledWorkouts = WEEKDAY_ORDER.reduce<number>((sum, d) => sum + (weeklySchedule[d]?.length ?? 0), 0);
+  const goalDays = Math.max(1, totalScheduledWorkouts || settings.weeklyGoalDays || allRoutines.length || 4);
   const weekCalories = weekSessions.reduce(
     (sum, s) => sum + getSessionActiveCalories(s, settings),
     0
   );
 
-  // Match this week's logged sessions 1-to-1 against the SUN–SAT weekday schedule:
-  // 1) Same-weekday matches claim their exact day first (so repeating the same workout on Sun & Tue works cleanly!).
-  // 2) Remaining logged sessions claim the first still-uncompleted weekday assigned to that routine or class type.
-  const matchedSessionByWeekday = new Map<number, WorkoutSession>();
+  // Match this week's logged sessions 1-to-1 against every scheduled slot (keyed by `${dow}:${slotIdx}`):
+  // 1) Same-weekday matches claim their exact day's matching slot first (supports multiple workouts on one day!).
+  // 2) Remaining logged sessions claim the first still-uncompleted matching slot across the week.
+  // 3) Any extra unscheduled workouts/classes logged this week display cleanly on the weekday they were done!
+  const matchedBySlotKey = new Map<string, WorkoutSession>();
+  const extraSessionsByWeekday = new Map<number, WorkoutSession[]>();
   const usedWeekSessionIds = new Set<string>();
+
+  const sessionMatchesRoutine = (s: WorkoutSession, rt: WorkoutRoutine): boolean => {
+    if (s.routineId === rt.id) return true;
+    return (
+      rt.tag === 'GROUP CLASS' &&
+      Boolean(rt.classMeta?.classTypeId) &&
+      s.groupClass?.classTypeId === rt.classMeta?.classTypeId
+    );
+  };
 
   const weekSessionsOldestFirst = [...weekSessions].sort(
     (a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime()
   );
 
-  // Pass 1: exact weekday match
+  // Pass 1: exact weekday slot match
   for (const s of weekSessionsOldestFirst) {
     const dow = new Date(s.completedAt).getDay();
-    if (matchedSessionByWeekday.has(dow)) continue;
-    const assignedId = weeklySchedule[dow];
-    const assignedRt = assignedId ? routinesById.get(assignedId) : undefined;
-    if (!assignedRt) continue;
-    const matchesRoutine = s.routineId === assignedRt.id;
-    const matchesClass =
-      assignedRt.tag === 'GROUP CLASS' &&
-      Boolean(assignedRt.classMeta?.classTypeId) &&
-      s.groupClass?.classTypeId === assignedRt.classMeta?.classTypeId;
-    if (matchesRoutine || matchesClass) {
-      matchedSessionByWeekday.set(dow, s);
-      usedWeekSessionIds.add(s.id);
+    const daySlots = weeklySchedule[dow] ?? [];
+    for (let slotIdx = 0; slotIdx < daySlots.length; slotIdx++) {
+      const slotKey = `${dow}:${slotIdx}`;
+      if (matchedBySlotKey.has(slotKey)) continue;
+      const rt = routinesById.get(daySlots[slotIdx]);
+      if (rt && sessionMatchesRoutine(s, rt)) {
+        matchedBySlotKey.set(slotKey, s);
+        usedWeekSessionIds.add(s.id);
+        break;
+      }
     }
   }
 
-  // Pass 2: flexible day-swap match (did Monday's workout on Tuesday, or quick-logged a planned class)
+  // Pass 2: flexible day-swap match across remaining unmatched slots
   for (const s of weekSessionsOldestFirst) {
     if (usedWeekSessionIds.has(s.id)) continue;
-    const matchDay = WEEKDAY_ORDER.find((d) => {
-      if (matchedSessionByWeekday.has(d)) return false;
-      const assignedId = weeklySchedule[d];
-      const assignedRt = assignedId ? routinesById.get(assignedId) : undefined;
-      if (!assignedRt) return false;
-      if (s.routineId === assignedRt.id) return true;
-      return (
-        assignedRt.tag === 'GROUP CLASS' &&
-        Boolean(assignedRt.classMeta?.classTypeId) &&
-        s.groupClass?.classTypeId === assignedRt.classMeta?.classTypeId
-      );
-    });
-    if (matchDay !== undefined) {
-      matchedSessionByWeekday.set(matchDay, s);
-      usedWeekSessionIds.add(s.id);
+    let matched = false;
+    for (const d of WEEKDAY_ORDER) {
+      const daySlots = weeklySchedule[d] ?? [];
+      for (let slotIdx = 0; slotIdx < daySlots.length; slotIdx++) {
+        const slotKey = `${d}:${slotIdx}`;
+        if (matchedBySlotKey.has(slotKey)) continue;
+        const rt = routinesById.get(daySlots[slotIdx]);
+        if (rt && sessionMatchesRoutine(s, rt)) {
+          matchedBySlotKey.set(slotKey, s);
+          usedWeekSessionIds.add(s.id);
+          matched = true;
+          break;
+        }
+      }
+      if (matched) break;
     }
+  }
+
+  // Pass 3: any extra unscheduled workouts / classes completed this week
+  for (const s of weekSessionsOldestFirst) {
+    if (usedWeekSessionIds.has(s.id)) continue;
+    const dow = new Date(s.completedAt).getDay();
+    const list = extraSessionsByWeekday.get(dow) ?? [];
+    list.push(s);
+    extraSessionsByWeekday.set(dow, list);
   }
 
   // Skipped weekdays for THIS week only (auto-resets every Sunday 12:00 AM)
@@ -189,17 +232,42 @@ export function HomeView({
     settings.skippedWeek?.weekKey === currentWeekKey ? settings.skippedWeek.days : []
   );
 
-  // Highlighted "UP NEXT" weekday: Today if assigned & unfinished & not skipped, else next unfinished & unskipped assigned day forward
+  // Highlighted "UP NEXT" slot: Today's first uncompleted slot if not skipped, else next uncompleted & unskipped slot forward
   const todayDow = nowDate.getDay();
-  const upNextWeekday = (() => {
+  const upNextTarget: { dow: number; slotIdx: number } | undefined = (() => {
     for (let offset = 0; offset < 7; offset++) {
       const d = (todayDow + offset) % 7;
-      if (weeklySchedule[d] && !matchedSessionByWeekday.has(d) && !skippedDaysSet.has(d)) {
-        return d;
+      if (skippedDaysSet.has(d)) continue;
+      const daySlots = weeklySchedule[d] ?? [];
+      for (let slotIdx = 0; slotIdx < daySlots.length; slotIdx++) {
+        if (!matchedBySlotKey.has(`${d}:${slotIdx}`)) {
+          return { dow: d, slotIdx };
+        }
       }
     }
     return undefined;
   })();
+
+  const renderCategorizedOptions = (emptyLabel: string) => (
+    <>
+      <option value="">{emptyLabel}</option>
+      {planCategories.length > 1
+        ? planCategories.map((cat) => (
+            <optgroup key={cat.planId} label={cat.planName.toUpperCase()}>
+              {cat.routines.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {optionLabelById.get(opt.id) ?? cleanWorkoutTitle(opt.name)}
+                </option>
+              ))}
+            </optgroup>
+          ))
+        : allRoutines.map((opt) => (
+            <option key={opt.id} value={opt.id}>
+              {optionLabelById.get(opt.id) ?? cleanWorkoutTitle(opt.name)}
+            </option>
+          ))}
+    </>
+  );
 
   const xpPct = Math.min(100, Math.round(profile.levelProgress * 100));
 
@@ -445,7 +513,7 @@ export function HomeView({
       {!isFirstTimeGuest && (
         <div className="space-y-4">
           {/* Clean No-Plan Quick Log Card when user chose "No — Just Log Workouts" */}
-          {routines.length === 0 && (
+          {allRoutines.length === 0 && (
             <div className="rounded-3xl border border-white/10 bg-[#121216] p-5 space-y-4">
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
@@ -489,32 +557,16 @@ export function HomeView({
             </div>
           )}
 
-          {/* Full-Width Day-Centric Weekly Calendar (Mobile-first single-row per day so all 7 days fit on screen!) */}
-          {routines.length > 0 && (() => {
-            // Short, clean option labels (only add "(2)" if a plan has multiple workouts with the same title)
-            const seenTitleCounts = new Map<string, number>();
-            const routineOptionLabels = routines.map((opt) => {
-              const base = cleanWorkoutTitle(opt.name);
-              const key = base.toUpperCase();
-              const count = (seenTitleCounts.get(key) ?? 0) + 1;
-              seenTitleCounts.set(key, count);
-              return count === 1 ? base : `${base} (${count})`;
-            });
-
-            return (
+          {/* ONE Unified Full-Width Weekly Calendar (SUN–SAT, Plans as Dropdown Categories, Multi-Workout Days!) */}
+          {allRoutines.length > 0 && (
               <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#121216] p-3 sm:p-5 space-y-2.5 sm:space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    {savedPlans.length <= 1 && (
-                      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-                        {settings.planName || 'MY WORKOUT PLAN'}
-                      </p>
-                    )}
                     <h2 className="font-display italic text-xl sm:text-3xl font-black uppercase leading-none text-white">
                       WEEKLY SCHEDULE
                     </h2>
                     <p className="mt-0.5 text-[10px] font-bold text-[#7A7A86]">
-                      Tap a day badge to skip &amp; advance
+                      Tap a day to skip • <span className="text-white/75">+</span> adds a 2nd workout
                     </p>
                   </div>
                   <button
@@ -527,53 +579,35 @@ export function HomeView({
                   </button>
                 </div>
 
-                {/* Multi-Plan Switcher (appears automatically whenever 2+ plans are saved!) */}
-                {savedPlans.length > 1 && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                    {savedPlans.map((plan) => {
-                      const isActive = plan.id === activePlanId;
-                      return (
-                        <button
-                          key={plan.id}
-                          type="button"
-                          onClick={() => {
-                            if (!isActive) onSelectPlan(plan.id);
-                          }}
-                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg sm:rounded-xl border px-2.5 py-1 sm:px-3 sm:py-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 ${
-                            isActive
-                              ? 'border-accent bg-accent text-accent-ink shadow-accent-soft'
-                              : 'border-white/10 bg-[#0D0D12] text-[#A1A1AA] hover:border-white/25 hover:text-white'
-                          }`}
-                        >
-                          <span className="truncate max-w-[150px]">{plan.name}</span>
-                          <span
-                            className={`rounded px-1 py-0.5 font-mono-num text-[9px] font-extrabold ${
-                              isActive ? 'bg-black/20 text-accent-ink' : 'bg-white/8 text-[#8E8E98]'
-                            }`}
-                          >
-                            {plan.routines.length}d
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* 7 Hard-Coded Calendar Days: Sunday -> Saturday (compact 1-row layout on mobile) */}
+                {/* 7 Hard-Coded Calendar Days: Sunday -> Saturday (supports 0, 1, or 2+ workouts per day!) */}
                 <div className="divide-y divide-white/6 rounded-xl sm:rounded-2xl border border-white/8 bg-[#0B0B10] overflow-hidden">
                   {WEEKDAY_ORDER.map((dow) => {
-                    const assignedId = weeklySchedule[dow] ?? '';
-                    const rt = assignedId ? routinesById.get(assignedId) : undefined;
-                    const weekSession = matchedSessionByWeekday.get(dow);
-                    const doneToday = Boolean(
-                      weekSession && isSameLocalDay(weekSession.completedAt, nowDate)
-                    );
-                    const doneThisWeek = Boolean(weekSession);
+                    const daySlotIds = weeklySchedule[dow] ?? [];
+                    const daySlots = daySlotIds
+                      .map((rid, slotIdx) => {
+                        const rt = routinesById.get(rid);
+                        const sess = matchedBySlotKey.get(`${dow}:${slotIdx}`);
+                        return rt ? { slotIdx, rt, sess } : null;
+                      })
+                      .filter((x): x is { slotIdx: number; rt: WorkoutRoutine; sess: WorkoutSession | undefined } =>
+                        Boolean(x)
+                      );
+                    const extraSessions = extraSessionsByWeekday.get(dow) ?? [];
+                    const hasScheduled = daySlots.length > 0;
+                    const doneSlotCount = daySlots.filter((sl) => Boolean(sl.sess)).length;
+                    const doneThisWeek =
+                      (hasScheduled && doneSlotCount === daySlots.length) ||
+                      (!hasScheduled && extraSessions.length > 0);
+                    const doneToday =
+                      doneThisWeek &&
+                      (daySlots.some((sl) => sl.sess && isSameLocalDay(sl.sess.completedAt, nowDate)) ||
+                        extraSessions.some((es) => isSameLocalDay(es.completedAt, nowDate)));
                     const isToday = dow === todayDow;
-                    const isRestDay = !rt && !doneThisWeek;
-                    const isSkipped = Boolean(rt && !doneThisWeek && skippedDaysSet.has(dow));
-                    const isUpNext = Boolean(rt && !doneThisWeek && !isSkipped && upNextWeekday === dow);
-                    const canToggleSkip = Boolean(rt && !doneThisWeek);
+                    const isRestDay = !hasScheduled && extraSessions.length === 0;
+                    const isSkipped = Boolean(hasScheduled && !doneThisWeek && skippedDaysSet.has(dow));
+                    const isUpNextDay = Boolean(upNextTarget && upNextTarget.dow === dow);
+                    const canToggleSkip = Boolean(hasScheduled && !doneThisWeek);
+                    const isAddingSlot = addingSlotForDay === dow;
 
                     // Actual calendar date for this weekday in the current Sun..Sat week
                     const dayDate = new Date(weekStartMs + dow * 24 * 60 * 60 * 1000);
@@ -584,15 +618,46 @@ export function HomeView({
                       day: 'numeric',
                     });
 
+                    const renderSessionStats = (sess: WorkoutSession) =>
+                      sess.groupClass ? (
+                        <p className="flex items-center gap-2 pl-0.5 font-mono-num text-[10px] sm:text-[11px] font-bold text-emerald-300/90 truncate">
+                          <span className="inline-flex items-center gap-0.5 text-white/90">
+                            <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-400" />
+                            {sess.groupClass.durationMinutes}m
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 text-accent">
+                            <Flame className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                            {sess.groupClass.customCalories ? '' : '~'}
+                            {getSessionActiveCalories(sess, settings)} kcal
+                          </span>
+                          {sess.groupClass.effortRating && (
+                            <span className="uppercase">{sess.groupClass.effortRating}</span>
+                          )}
+                        </p>
+                      ) : (
+                        <p className="flex items-center gap-2 pl-0.5 font-mono-num text-[10px] sm:text-[11px] font-bold text-emerald-300/90 truncate">
+                          <span className="inline-flex items-center gap-0.5 text-white/90">
+                            <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-400" />
+                            {formatClock(sess.durationSeconds)}
+                          </span>
+                          {sess.totalVolume > 0 && (
+                            <span className="text-accent">
+                              {sess.totalVolume.toLocaleString()} {settings.unit}
+                            </span>
+                          )}
+                          <span>{sess.totalSets} sets</span>
+                        </p>
+                      );
+
                     return (
                       <div
                         key={dow}
-                        className={`flex items-center gap-2 sm:gap-3 px-2.5 py-2 sm:px-3.5 sm:py-2.5 transition-colors ${
+                        className={`flex items-start gap-2 sm:gap-3 px-2.5 py-2 sm:px-3.5 sm:py-2.5 transition-colors ${
                           doneThisWeek
                             ? 'bg-emerald-500/[0.13]'
                             : isSkipped
                             ? 'bg-rose-500/[0.08]'
-                            : isUpNext
+                            : isUpNextDay
                             ? 'bg-accent/[0.09]'
                             : isRestDay
                             ? 'bg-[#141917]'
@@ -613,7 +678,7 @@ export function HomeView({
                               ? `Un-skip ${WEEKDAY_FULL[dow]}`
                               : `Tap to skip ${WEEKDAY_FULL[dow]} & move Up Next forward`
                           }
-                          className={`flex items-center gap-2 sm:gap-2.5 w-[44px] sm:w-[172px] shrink-0 text-left ${
+                          className={`flex items-center gap-2 sm:gap-2.5 w-[44px] sm:w-[172px] shrink-0 text-left pt-0.5 ${
                             canToggleSkip
                               ? 'cursor-pointer active:scale-95 transition-transform group'
                               : 'cursor-default'
@@ -625,7 +690,7 @@ export function HomeView({
                                 ? 'bg-emerald-500 text-[#09090B] shadow-[0_0_10px_rgba(16,185,129,0.45)]'
                                 : isSkipped
                                 ? 'bg-rose-500 text-white shadow-[0_0_10px_rgba(244,63,94,0.45)]'
-                                : isUpNext
+                                : isUpNextDay
                                 ? 'bg-accent text-accent-ink shadow-accent-soft'
                                 : isRestDay
                                 ? 'border border-[#4B5E56] bg-[#1E2723] text-[#9EB3A9]'
@@ -644,7 +709,7 @@ export function HomeView({
                             </span>
                             <span
                               className={`sm:hidden mt-0.5 font-mono-num text-[8px] font-extrabold ${
-                                doneThisWeek || isSkipped || isUpNext
+                                doneThisWeek || isSkipped || isUpNextDay
                                   ? 'opacity-90'
                                   : isRestDay
                                   ? 'text-[#7F948B]'
@@ -653,7 +718,7 @@ export function HomeView({
                             >
                               {isSkipped
                                 ? 'SKIP'
-                                : isUpNext
+                                : isUpNextDay
                                 ? isToday
                                   ? 'TODAY'
                                   : 'NEXT'
@@ -702,7 +767,7 @@ export function HomeView({
                                     ? 'text-emerald-300'
                                     : isSkipped
                                     ? 'text-rose-400 line-through'
-                                    : isUpNext
+                                    : isUpNextDay
                                     ? 'text-accent'
                                     : isRestDay
                                     ? 'text-[#96ABA1]'
@@ -716,7 +781,7 @@ export function HomeView({
                                   SKIPPED
                                 </span>
                               )}
-                              {!isSkipped && isUpNext && (
+                              {!isSkipped && isUpNextDay && (
                                 <span className="rounded bg-accent px-1.5 py-0.5 text-[8px] font-black uppercase tracking-widest text-accent-ink">
                                   {isToday ? 'TODAY' : 'UP NEXT'}
                                 </span>
@@ -737,112 +802,170 @@ export function HomeView({
                               {doneThisWeek && !doneToday ? ' • Done' : ''}
                               {isSkipped ? ' • Tap to undo' : ''}
                               {isRestDay ? ' • Recovery' : ''}
+                              {daySlots.length > 1 ? ` • ${daySlots.length} workouts` : ''}
                             </p>
                           </div>
                         </button>
 
-                        {/* MIDDLE: Separate Workout Dropdown + Compact Stats when Done */}
-                        <div className="flex-1 min-w-0 space-y-0.5 sm:space-y-1">
-                          <select
-                            value={rt ? rt.id : ''}
-                            onChange={(e) => onAssignWeekday(dow, e.target.value || null)}
-                            aria-label={`Workout assigned to ${WEEKDAY_FULL[dow]}`}
-                            className={`w-full rounded-lg sm:rounded-xl border px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
-                              !rt
-                                ? 'border-[#34423C] bg-[#151B18] text-[#93A89E] hover:border-[#4D635A] hover:text-[#BDD1C7]'
-                                : doneThisWeek
-                                ? 'border-emerald-500/40 bg-[#0D2118] text-emerald-200'
-                                : isSkipped
-                                ? 'border-rose-500/35 bg-[#1B0F13] text-rose-200/75'
-                                : isUpNext
-                                ? 'border-accent/45 bg-[#19160E] text-white'
-                                : 'border-white/12 bg-[#14141B] text-white hover:border-accent/45'
-                            }`}
-                          >
-                            <option value="">Rest Day</option>
-                            {routines.map((opt, optIdx) => (
-                              <option key={opt.id} value={opt.id}>
-                                {routineOptionLabels[optIdx]}
-                              </option>
-                            ))}
-                          </select>
+                        {/* RIGHT AREA: 0, 1, or 2+ Workout Slots + Optional Extra Logged Workouts */}
+                        <div className="flex-1 min-w-0 space-y-2">
+                          {daySlots.length === 0 ? (
+                            /* Rest Day single selector (Plans appear as categories!) */
+                            <div className="flex items-center gap-1.5 sm:gap-2">
+                              <select
+                                value=""
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    onUpdateWeekdaySlot(dow, 0, e.target.value);
+                                  }
+                                }}
+                                aria-label={`Assign workout to ${WEEKDAY_FULL[dow]}`}
+                                className="flex-1 min-w-0 rounded-lg sm:rounded-xl border border-[#34423C] bg-[#151B18] px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold text-[#93A89E] hover:border-[#4D635A] hover:text-[#BDD1C7] focus:border-accent focus:outline-none cursor-pointer transition-colors"
+                              >
+                                {renderCategorizedOptions('Rest Day')}
+                              </select>
+                            </div>
+                          ) : (
+                            /* One or more assigned workouts on this day */
+                            daySlots.map(({ slotIdx, rt, sess }) => {
+                              const slotDone = Boolean(sess);
+                              const isUpNextSlot = Boolean(
+                                upNextTarget &&
+                                  upNextTarget.dow === dow &&
+                                  upNextTarget.slotIdx === slotIdx
+                              );
+                              return (
+                                <div key={`${dow}-${slotIdx}-${rt.id}`} className="space-y-0.5 sm:space-y-1">
+                                  <div className="flex items-center gap-1.5 sm:gap-2">
+                                    <select
+                                      value={rt.id}
+                                      onChange={(e) =>
+                                        onUpdateWeekdaySlot(dow, slotIdx, e.target.value || null)
+                                      }
+                                      aria-label={`Workout ${slotIdx + 1} assigned to ${WEEKDAY_FULL[dow]}`}
+                                      className={`flex-1 min-w-0 rounded-lg sm:rounded-xl border px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
+                                        slotDone
+                                          ? 'border-emerald-500/40 bg-[#0D2118] text-emerald-200'
+                                          : isSkipped
+                                          ? 'border-rose-500/35 bg-[#1B0F13] text-rose-200/75'
+                                          : isUpNextSlot
+                                          ? 'border-accent/45 bg-[#19160E] text-white'
+                                          : 'border-white/12 bg-[#14141B] text-white hover:border-accent/45'
+                                      }`}
+                                    >
+                                      {renderCategorizedOptions(
+                                        daySlots.length > 1 ? '× Remove this workout' : 'Rest Day'
+                                      )}
+                                    </select>
 
-                          {doneThisWeek && weekSession ? (
-                            weekSession.groupClass ? (
-                              <p className="flex items-center gap-2 pl-0.5 font-mono-num text-[10px] sm:text-[11px] font-bold text-emerald-300/90 truncate">
-                                <span className="inline-flex items-center gap-0.5 text-white/90">
-                                  <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-400" />
-                                  {weekSession.groupClass.durationMinutes}m
-                                </span>
-                                <span className="inline-flex items-center gap-0.5 text-accent">
-                                  <Flame className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                                  {weekSession.groupClass.customCalories ? '' : '~'}
-                                  {getSessionActiveCalories(weekSession, settings)} kcal
-                                </span>
-                                {weekSession.groupClass.effortRating && (
-                                  <span className="uppercase">
-                                    {weekSession.groupClass.effortRating}
-                                  </span>
-                                )}
-                              </p>
-                            ) : (
-                              <p className="flex items-center gap-2 pl-0.5 font-mono-num text-[10px] sm:text-[11px] font-bold text-emerald-300/90 truncate">
-                                <span className="inline-flex items-center gap-0.5 text-white/90">
-                                  <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-400" />
-                                  {formatClock(weekSession.durationSeconds)}
-                                </span>
-                                {weekSession.totalVolume > 0 && (
-                                  <span className="text-accent">
-                                    {weekSession.totalVolume.toLocaleString()} {settings.unit}
-                                  </span>
-                                )}
-                                <span>{weekSession.totalSets} sets</span>
-                              </p>
-                            )
-                          ) : rt && rt.subtitle ? (
-                            <p className="hidden sm:block truncate pl-1 text-[11px] text-[#7A7A86]">
-                              {rt.subtitle}
-                            </p>
-                          ) : null}
-                        </div>
+                                    {/* Compact "+" button on first slot to add a 2nd workout on this day! */}
+                                    {slotIdx === 0 && !isAddingSlot && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setAddingSlotForDay(dow)}
+                                        className="flex h-8 w-7 sm:h-9 sm:w-8 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-white/10 bg-white/4 text-[#8E8E98] hover:border-accent/50 hover:text-accent active:scale-95 transition-colors"
+                                        title={`Add another workout to ${WEEKDAY_FULL[dow]}`}
+                                        aria-label={`Add another workout to ${WEEKDAY_FULL[dow]}`}
+                                      >
+                                        <Plus className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
 
-                        {/* RIGHT: Compact Action Button (stays on same row on both mobile & desktop!) */}
-                        <div className="flex shrink-0 justify-end sm:w-[104px]">
-                          {rt && (
-                            <button
-                              type="button"
-                              onClick={() => onStartRoutine(rt)}
-                              className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl font-display font-black uppercase tracking-wider active:scale-95 transition-colors ${
-                                isUpNext
-                                  ? 'bg-accent px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-base text-accent-ink shadow-accent-soft'
-                                  : doneThisWeek
-                                  ? 'border border-emerald-500/35 bg-emerald-500/12 h-8 w-8 sm:h-auto sm:w-auto sm:px-3 sm:py-2 text-[10px] font-sans font-extrabold text-emerald-300 hover:bg-emerald-500/20'
-                                  : 'border border-white/12 bg-white/6 h-8 w-8 sm:h-auto sm:w-auto sm:px-3.5 sm:py-2 text-xs text-white/85 hover:border-accent/50 hover:text-accent'
-                              }`}
-                              title={
-                                doneThisWeek
-                                  ? 'Completed this week — tap to run again'
-                                  : `Start ${cleanWorkoutTitle(rt.name)}`
-                              }
-                            >
-                              <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
-                              {isUpNext ? (
-                                <span>{rt.tag === 'GROUP CLASS' ? 'Log' : 'Start'}</span>
-                              ) : (
-                                <span className="hidden sm:inline">
-                                  {doneThisWeek ? 'Again' : 'Start'}
-                                </span>
-                              )}
-                            </button>
+                                    {/* Per-slot Action Button (Start / Again / Check In) */}
+                                    <div className="flex shrink-0 justify-end sm:w-[96px]">
+                                      <button
+                                        type="button"
+                                        onClick={() => onStartRoutine(rt)}
+                                        className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl font-display font-black uppercase tracking-wider active:scale-95 transition-colors ${
+                                          isUpNextSlot
+                                            ? 'bg-accent px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-base text-accent-ink shadow-accent-soft'
+                                            : slotDone
+                                            ? 'border border-emerald-500/35 bg-emerald-500/12 h-8 w-8 sm:h-auto sm:w-auto sm:px-3 sm:py-2 text-[10px] font-sans font-extrabold text-emerald-300 hover:bg-emerald-500/20'
+                                            : 'border border-white/12 bg-white/6 h-8 w-8 sm:h-auto sm:w-auto sm:px-3 sm:py-2 text-xs text-white/85 hover:border-accent/50 hover:text-accent'
+                                        }`}
+                                        title={
+                                          slotDone
+                                            ? 'Completed this week — tap to run again'
+                                            : `Start ${cleanWorkoutTitle(rt.name)}`
+                                        }
+                                      >
+                                        <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
+                                        {isUpNextSlot ? (
+                                          <span>{rt.tag === 'GROUP CLASS' ? 'Log' : 'Start'}</span>
+                                        ) : (
+                                          <span className="hidden sm:inline">
+                                            {slotDone ? 'Again' : 'Start'}
+                                          </span>
+                                        )}
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {sess ? (
+                                    renderSessionStats(sess)
+                                  ) : rt.subtitle ? (
+                                    <p className="hidden sm:block truncate pl-1 text-[11px] text-[#7A7A86]">
+                                      {rt.subtitle}
+                                    </p>
+                                  ) : null}
+                                </div>
+                              );
+                            })
                           )}
+
+                          {/* Inline "+ Add another workout" picker when user tapped "+" on this day */}
+                          {isAddingSlot && (
+                            <div className="flex items-center gap-1.5 pt-0.5">
+                              <select
+                                autoFocus
+                                value=""
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    onAddWeekdayRoutine(dow, e.target.value);
+                                  }
+                                  setAddingSlotForDay(null);
+                                }}
+                                aria-label={`Add second workout to ${WEEKDAY_FULL[dow]}`}
+                                className="flex-1 min-w-0 rounded-lg sm:rounded-xl border border-accent/55 bg-[#19160E] px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold text-accent focus:outline-none cursor-pointer"
+                              >
+                                {renderCategorizedOptions(`+ Pick workout to add to ${WEEKDAY_FULL[dow]}...`)}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => setAddingSlotForDay(null)}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-[#8E8E98] hover:text-white"
+                                aria-label="Cancel adding workout"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Any extra unscheduled workouts or classes completed on this day */}
+                          {extraSessions.map((es) => (
+                            <div
+                              key={es.id}
+                              className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 space-y-0.5"
+                            >
+                              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase text-emerald-200 truncate">
+                                <Check className="w-3 h-3 shrink-0 stroke-[3]" />
+                                <span className="truncate">
+                                  {cleanWorkoutTitle(es.routineName)}
+                                </span>
+                                <span className="ml-auto shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[8px] font-black text-emerald-300">
+                                  BONUS
+                                </span>
+                              </div>
+                              {renderSessionStats(es)}
+                            </div>
+                          ))}
                         </div>
                       </div>
                     );
                   })}
                 </div>
               </div>
-            );
-          })()}
+          )}
 
           {/* THIS WEEK Summary Card — cleanly tucked below the Weekly Schedule */}
           <div className="rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5">

@@ -1,6 +1,5 @@
 import {
   Calculator,
-  Calendar,
   Check,
   Clock,
   Copy,
@@ -26,6 +25,14 @@ import {
   getActualAverageDuration,
 } from '../lib/duration';
 import type { AthleteProfile } from '../lib/progression';
+import {
+  cleanWorkoutTitle,
+  getWeekdaysForRoutine,
+  WEEKDAY_FULL,
+  WEEKDAY_ORDER,
+  WEEKDAY_SINGLE,
+  type ResolvedWeeklySchedule,
+} from '../lib/weeklySchedule';
 import type {
   AppSettings,
   ExerciseDef,
@@ -40,6 +47,7 @@ interface WorkoutsHomeViewProps {
   sessions: WorkoutSession[];
   savedPlans: WorkoutPlanProfile[];
   activePlanId: string;
+  weeklySchedule: ResolvedWeeklySchedule;
   exercisesCatalog: ExerciseDef[];
   settings: AppSettings;
   profile: AthleteProfile;
@@ -51,7 +59,7 @@ interface WorkoutsHomeViewProps {
   onCreateRoutine: () => void;
   onStartRoutine: (routine: WorkoutRoutine) => void;
   onEditRoutine: (routine: WorkoutRoutine) => void;
-  onChangeRoutineWeekday: (routineId: string, weekday: number | undefined) => void;
+  onToggleRoutineWeekday: (routineId: string, weekday: number) => void;
   onDuplicateRoutine: (routine: WorkoutRoutine) => void;
   onDeleteRoutine: (routineId: string) => void;
   onExportBackup: () => void;
@@ -66,6 +74,7 @@ export function WorkoutsHomeView({
   sessions,
   savedPlans,
   activePlanId,
+  weeklySchedule,
   exercisesCatalog,
   settings,
   onSelectPlan,
@@ -76,7 +85,7 @@ export function WorkoutsHomeView({
   onCreateRoutine,
   onStartRoutine,
   onEditRoutine,
-  onChangeRoutineWeekday,
+  onToggleRoutineWeekday,
   onDuplicateRoutine,
   onDeleteRoutine,
   onExportBackup,
@@ -250,7 +259,7 @@ export function WorkoutsHomeView({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-[#8E8E98]">
             <Layers className="w-3.5 h-3.5 text-accent" />
-            PLANS ({savedPlans.length})
+            PLAN CATEGORIES ({savedPlans.length})
           </div>
           <div className="flex items-center gap-1.5">
             <button
@@ -361,14 +370,14 @@ export function WorkoutsHomeView({
         )}
       </div>
 
-      {/* Compact Plan Count & Add Day Bar */}
+      {/* Compact Plan Count & Add Workout Bar */}
       <div className="flex items-center justify-between gap-2 rounded-xl sm:rounded-2xl border border-white/8 bg-[#121216] px-3 py-2 sm:px-4 sm:py-3">
         <div className="min-w-0">
           <p className="text-[10px] font-black uppercase tracking-[0.2em] text-accent">
-            {routines.length}-DAY WEEKLY PLAN
+            {routines.length} {routines.length === 1 ? 'WORKOUT' : 'WORKOUTS'} IN CATEGORY
           </p>
           <p className="hidden sm:block mt-0.5 text-xs text-[#8E8E98]">
-            Update your days, exercises, classes &amp; weights here — or hit Start right on any day.
+            Tap <strong className="text-white">S M T W T F S</strong> on any workout to assign it to one or more days of your week — no duplicate days needed.
           </p>
         </div>
         <button
@@ -377,7 +386,7 @@ export function WorkoutsHomeView({
           className="flex shrink-0 items-center gap-1.5 rounded-lg sm:rounded-xl border border-accent/40 bg-accent/12 px-2.5 py-1.5 sm:px-3 sm:py-2 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
         >
           <Plus className="w-3.5 h-3.5" />
-          Add Day
+          Add Workout
         </button>
       </div>
 
@@ -526,52 +535,40 @@ export function WorkoutsHomeView({
                       </span>
                     </div>
                     <h3 className="mt-1 font-display italic text-2xl font-black uppercase leading-tight text-white">
-                      {routine.name.replace(/\s*\/\/\s*/g, ' — ')}
+                      {cleanWorkoutTitle(routine.name)}
                     </h3>
-                    <div className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0B0B0F] px-2.5 py-1">
-                      <Calendar className="w-3 h-3 text-accent shrink-0" />
-                      <select
-                        aria-label={`Weekly calendar day for ${routine.name}`}
-                        value={
-                          routine.scheduledWeekday !== undefined
-                            ? String(routine.scheduledWeekday)
-                            : ''
-                        }
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          onChangeRoutineWeekday(
-                            routine.id,
-                            v === '' ? undefined : parseInt(v, 10)
-                          );
-                        }}
-                        className="bg-transparent text-[11px] font-extrabold uppercase tracking-wider text-white/90 focus:outline-none cursor-pointer"
-                      >
-                        <option value="" className="bg-[#121216] text-white">
-                          Any Day (Unscheduled)
-                        </option>
-                        <option value="0" className="bg-[#121216] text-white">
-                          Every Sunday
-                        </option>
-                        <option value="1" className="bg-[#121216] text-white">
-                          Every Monday
-                        </option>
-                        <option value="2" className="bg-[#121216] text-white">
-                          Every Tuesday
-                        </option>
-                        <option value="3" className="bg-[#121216] text-white">
-                          Every Wednesday
-                        </option>
-                        <option value="4" className="bg-[#121216] text-white">
-                          Every Thursday
-                        </option>
-                        <option value="5" className="bg-[#121216] text-white">
-                          Every Friday
-                        </option>
-                        <option value="6" className="bg-[#121216] text-white">
-                          Every Saturday
-                        </option>
-                      </select>
-                    </div>
+                    {/* Multi-Day Assignment Strip: tap S M T W T F S to schedule this workout on 1 or more days! */}
+                    {(() => {
+                      const assignedDays = getWeekdaysForRoutine(weeklySchedule, routine.id);
+                      return (
+                        <div className="mt-2 flex flex-wrap items-center gap-1">
+                          {WEEKDAY_ORDER.map((dow) => {
+                            const active = assignedDays.includes(dow);
+                            return (
+                              <button
+                                key={dow}
+                                type="button"
+                                onClick={() => onToggleRoutineWeekday(routine.id, dow)}
+                                className={`flex h-7 w-7 items-center justify-center rounded-lg font-mono-num text-[10px] font-black uppercase transition-all active:scale-95 ${
+                                  active
+                                    ? 'bg-accent text-accent-ink shadow-accent-soft'
+                                    : 'border border-white/10 bg-[#0B0B0F] text-[#7A7A86] hover:border-white/25 hover:text-white'
+                                }`}
+                                title={`${active ? 'Remove from' : 'Assign to'} ${WEEKDAY_FULL[dow]}`}
+                                aria-label={`${active ? 'Remove' : 'Assign'} ${cleanWorkoutTitle(routine.name)} ${active ? 'from' : 'to'} ${WEEKDAY_FULL[dow]}`}
+                              >
+                                {WEEKDAY_SINGLE[dow]}
+                              </button>
+                            );
+                          })}
+                          {assignedDays.length === 0 && (
+                            <span className="ml-1 text-[10px] font-bold text-[#6E6E78]">
+                              Unassigned
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">

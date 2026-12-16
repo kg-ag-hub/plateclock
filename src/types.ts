@@ -188,7 +188,8 @@ export type GenderOption = '' | 'male' | 'female' | 'non-binary' | 'prefer-not-t
 export type AvatarGender = 'male' | 'female';
 export type ExperienceLevel = 'starter' | 'consistent' | 'veteran';
 
-export type WeeklyScheduleMap = Partial<Record<number, string>>; // 0 = Sun .. 6 = Sat -> routineId
+// 0 = Sun .. 6 = Sat -> list of routineIds (also accepts legacy single routineId string on load)
+export type WeeklyScheduleMap = Partial<Record<number, string | string[]>>;
 
 export interface WorkoutPlanProfile {
   id: string;

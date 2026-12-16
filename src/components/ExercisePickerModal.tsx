@@ -52,15 +52,28 @@ export function ExercisePickerModal({
   const [newEquip, setNewEquip] = useState('Barbell');
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const rawQ = query.trim().toLowerCase();
+    // Normalize plural / common spelling variants (e.g. "flys" / "flies" -> "fly")
+    const normalizeSearch = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/\bflies\b/g, 'fly')
+        .replace(/\bflys\b/g, 'fly')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const normQ = normalizeSearch(rawQ);
+    const stemQ = normQ.endsWith('s') && normQ.length > 3 ? normQ.slice(0, -1) : normQ;
+
     return exercises.filter((ex) => {
       if (muscleFilter !== 'ALL' && ex.muscle !== muscleFilter) return false;
-      if (!q) return true;
+      if (!rawQ) return true;
+      const haystack = normalizeSearch(
+        `${ex.name} ${ex.muscle} ${ex.equipment} ${ex.shortHint ?? ''}`
+      );
       return (
-        ex.name.toLowerCase().includes(q) ||
-        ex.muscle.toLowerCase().includes(q) ||
-        ex.equipment.toLowerCase().includes(q) ||
-        (ex.shortHint?.toLowerCase().includes(q) ?? false)
+        haystack.includes(normQ) ||
+        (stemQ.length >= 3 && haystack.includes(stemQ))
       );
     });
   }, [exercises, query, muscleFilter]);

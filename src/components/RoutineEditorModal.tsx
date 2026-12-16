@@ -21,12 +21,14 @@ import {
   GROUP_CLASS_CATEGORIES,
 } from '../data/groupClasses';
 import { calcBodyweightPortion, calcEffectiveWeight } from '../lib/bodyweight';
+import { WEEKDAY_FULL, WEEKDAY_LABELS, WEEKDAY_ORDER } from '../lib/weeklySchedule';
 import type { ExerciseDef, RoutineExercise, RoutineTag, WeightUnit, WorkoutRoutine } from '../types';
 import { ExercisePickerModal } from './ExercisePickerModal';
 import { ExerciseStickFigure } from './ExerciseStickFigure';
 
 interface RoutineEditorModalProps {
   initialRoutine?: WorkoutRoutine | null;
+  initialWeekdays?: number[];
   allRoutines?: WorkoutRoutine[];
   linkedDayNames?: string[];
   exercises: ExerciseDef[];
@@ -39,7 +41,7 @@ interface RoutineEditorModalProps {
     initialBarId?: string
   ) => void;
   onCreateCustomExercise: (ex: ExerciseDef) => void;
-  onSave: (routine: WorkoutRoutine, linkWithRoutineId?: string) => void;
+  onSave: (routine: WorkoutRoutine, linkWithRoutineId?: string, assignedWeekdays?: number[]) => void;
   onClose: () => void;
 }
 
@@ -65,6 +67,7 @@ function parseDayNumber(
 
 export function RoutineEditorModal({
   initialRoutine,
+  initialWeekdays = [],
   allRoutines = [],
   linkedDayNames = [],
   exercises,
@@ -83,9 +86,18 @@ export function RoutineEditorModal({
     /tap add exercises/i.test(rawInitSub) ? '' : rawInitSub
   );
   const [tag, setTag] = useState<RoutineTag>(initialRoutine?.tag ?? 'STRENGTH');
-  const [scheduledWeekday, setScheduledWeekday] = useState<number | undefined>(
-    initialRoutine?.scheduledWeekday
-  );
+  const [assignedWeekdays, setAssignedWeekdays] = useState<number[]>(() => {
+    if (initialWeekdays.length > 0) return [...initialWeekdays].sort((a, b) => a - b);
+    if (typeof initialRoutine?.scheduledWeekday === 'number') {
+      return [initialRoutine.scheduledWeekday];
+    }
+    return [];
+  });
+  const toggleEditorWeekday = (dow: number) => {
+    setAssignedWeekdays((prev) =>
+      prev.includes(dow) ? prev.filter((d) => d !== dow) : [...prev, dow].sort((a, b) => a - b)
+    );
+  };
   const [classTypeId, setClassTypeId] = useState<string>(
     initialRoutine?.classMeta?.classTypeId ?? GROUP_CLASS_CATALOG[0].id
   );
@@ -347,7 +359,7 @@ export function RoutineEditorModal({
     const safeClassMins = Math.max(5, Math.min(240, classDurationMinutes || 50));
 
     const cleanFocus = stripDayPrefix(name);
-    const formattedName = cleanFocus ? `DAY ${dayNumber} — ${cleanFocus.toUpperCase()}` : `DAY ${dayNumber}`;
+    const formattedName = cleanFocus ? cleanFocus.toUpperCase() : `WORKOUT ${dayNumber}`;
 
     const autoSubtitle = items
       .slice(0, 4)
@@ -363,7 +375,7 @@ export function RoutineEditorModal({
       tag,
       accent: derivedAccent,
       repeatGroupId: disconnectRepeat ? undefined : initialRoutine?.repeatGroupId,
-      scheduledWeekday,
+      scheduledWeekday: assignedWeekdays[0],
       classMeta:
         isGroupClass && pickedClass
           ? { classTypeId: pickedClass.id, durationMinutes: safeClassMins }
@@ -373,7 +385,7 @@ export function RoutineEditorModal({
       lastPerformedAt: initialRoutine?.lastPerformedAt,
     };
     setRepeatSavePrompt(false);
-    onSave(routine, disconnectRepeat ? undefined : linkWithId || undefined);
+    onSave(routine, disconnectRepeat ? undefined : linkWithId || undefined, assignedWeekdays);
   };
 
   const hasWorkoutContentChanged = (): boolean => {
@@ -587,24 +599,28 @@ export function RoutineEditorModal({
 
             <div>
               <label className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#8E8E98]">
-                WEEKLY CALENDAR DAY (OPTIONAL)
+                ASSIGN DAYS OF WEEK (TAP ONE OR MORE)
               </label>
-              <select
-                value={scheduledWeekday !== undefined ? String(scheduledWeekday) : ''}
-                onChange={(e) =>
-                  setScheduledWeekday(e.target.value === '' ? undefined : parseInt(e.target.value, 10))
-                }
-                className="mt-1.5 w-full rounded-xl border border-white/12 bg-[#0B0B0F] px-3.5 py-2.5 text-xs font-bold text-white focus:border-accent focus:outline-none"
-              >
-                <option value="">Any Day (Unscheduled)</option>
-                <option value="0">Every Sunday</option>
-                <option value="1">Every Monday</option>
-                <option value="2">Every Tuesday</option>
-                <option value="3">Every Wednesday</option>
-                <option value="4">Every Thursday</option>
-                <option value="5">Every Friday</option>
-                <option value="6">Every Saturday</option>
-              </select>
+              <div className="mt-1.5 grid grid-cols-7 gap-1.5">
+                {WEEKDAY_ORDER.map((dow) => {
+                  const active = assignedWeekdays.includes(dow);
+                  return (
+                    <button
+                      key={dow}
+                      type="button"
+                      onClick={() => toggleEditorWeekday(dow)}
+                      title={WEEKDAY_FULL[dow]}
+                      className={`rounded-xl py-2 font-mono-num text-[11px] font-black uppercase transition-all active:scale-95 ${
+                        active
+                          ? 'bg-accent text-accent-ink shadow-accent-soft'
+                          : 'border border-white/10 bg-[#0B0B0F] text-[#8E8E98] hover:text-white'
+                      }`}
+                    >
+                      {WEEKDAY_LABELS[dow]}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div>
@@ -631,38 +647,41 @@ export function RoutineEditorModal({
           </div>
         ) : editorStep === 1 ? (
           <>
-            {/* Compact Day Name + Weekday Row */}
+            {/* Compact Workout Name + Multi-Day Assignment Strip */}
             <div className="rounded-2xl border border-white/10 bg-[#121216] p-3.5 space-y-2.5">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <span className="flex h-11 shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/12 px-3 font-display text-base font-black uppercase tracking-wider text-accent">
-                    DAY {dayNumber}
-                  </span>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. LEG DAY, UPPER BODY"
-                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#1A1A22] px-3 py-2.5 font-display text-lg font-black uppercase tracking-wide text-white placeholder:text-[#555562] focus:border-accent focus:outline-none"
-                  />
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Workout Name (e.g. LEG DAY, CHEST & ARMS)"
+                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#1A1A22] px-3 py-2.5 font-display text-lg font-black uppercase tracking-wide text-white placeholder:text-[#555562] focus:border-accent focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[9px] font-black uppercase tracking-[0.18em] text-[#8E8E98]">
+                  ASSIGN DAYS (TAP ONE OR MORE)
+                </span>
+                <div className="grid grid-cols-7 gap-1">
+                  {WEEKDAY_ORDER.map((dow) => {
+                    const active = assignedWeekdays.includes(dow);
+                    return (
+                      <button
+                        key={dow}
+                        type="button"
+                        onClick={() => toggleEditorWeekday(dow)}
+                        title={WEEKDAY_FULL[dow]}
+                        className={`rounded-lg py-1.5 font-mono-num text-[10px] font-black uppercase transition-all active:scale-95 ${
+                          active
+                            ? 'bg-accent text-accent-ink shadow-accent-soft'
+                            : 'border border-white/10 bg-[#0B0B0F] text-[#8E8E98] hover:text-white'
+                        }`}
+                      >
+                        {WEEKDAY_LABELS[dow]}
+                      </button>
+                    );
+                  })}
                 </div>
-                <select
-                  value={scheduledWeekday !== undefined ? String(scheduledWeekday) : ''}
-                  onChange={(e) =>
-                    setScheduledWeekday(e.target.value === '' ? undefined : parseInt(e.target.value, 10))
-                  }
-                  aria-label="Weekly calendar day"
-                  className="sm:w-[156px] rounded-xl border border-white/10 bg-[#1A1A22] px-3 py-2.5 text-xs font-bold text-white focus:border-accent focus:outline-none"
-                >
-                  <option value="">Any Day</option>
-                  <option value="0">Every Sun</option>
-                  <option value="1">Every Mon</option>
-                  <option value="2">Every Tue</option>
-                  <option value="3">Every Wed</option>
-                  <option value="4">Every Thu</option>
-                  <option value="5">Every Fri</option>
-                  <option value="6">Every Sat</option>
-                </select>
               </div>
             </div>
 

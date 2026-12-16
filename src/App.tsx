@@ -78,7 +78,17 @@ import {
   type PlateclockBackup,
 } from './lib/storage';
 import { getCurrentWeekKey } from './lib/week';
-import { resolveWeeklySchedule } from './lib/weeklySchedule';
+import {
+  addRoutineToWeekday,
+  buildPlanCategories,
+  getWeekdaysForRoutine,
+  resolveWeeklySchedule,
+  setWeekdaysForRoutine,
+  toggleRoutineOnWeekday,
+  updateWeekdaySlot,
+  WEEKDAY_ORDER,
+  type ResolvedWeeklySchedule,
+} from './lib/weeklySchedule';
 import type {
   ActiveWorkout,
   AppSettings,
@@ -224,6 +234,20 @@ export function App() {
       ),
     };
   }, [settings.savedPlans, settings.activePlanId, settings.planName, settings.workoutLocation, settings.weeklyGoalDays, routines]);
+
+  // Unified pool of workouts across ALL Plan Categories + single unified SUN-SAT Weekly Schedule
+  const allSavedRoutines = useMemo(
+    () =>
+      buildPlanCategories(savedPlans, activePlanId, routines, settings.planName).flatMap(
+        (cat) => cat.routines
+      ),
+    [savedPlans, activePlanId, routines, settings.planName]
+  );
+
+  const resolvedWeeklySchedule = useMemo(
+    () => resolveWeeklySchedule(allSavedRoutines, settings.weeklySchedule, routines),
+    [allSavedRoutines, settings.weeklySchedule, routines]
+  );
 
   // Apply chosen Studio Accent Color immediately
   useEffect(() => {
@@ -916,7 +940,11 @@ export function App() {
     setTab('WORKOUT');
   };
 
-  const handleSaveRoutine = (routine: WorkoutRoutine, linkWithRoutineId?: string) => {
+  const handleSaveRoutine = (
+    routine: WorkoutRoutine,
+    linkWithRoutineId?: string,
+    assignedWeekdays?: number[]
+  ) => {
     setRoutines((prev) => {
       let working = prev;
       let nextRoutine = routine;
@@ -939,6 +967,15 @@ export function App() {
       }
       return cleanupOrphanRepeatGroups([nextRoutine, ...working]);
     });
+
+    if (Array.isArray(assignedWeekdays)) {
+      const nextSchedule = setWeekdaysForRoutine(
+        resolvedWeeklySchedule,
+        routine.id,
+        assignedWeekdays
+      );
+      commitWeeklySchedule(nextSchedule);
+    }
     setEditingRoutine(undefined);
   };
 
@@ -1103,17 +1140,14 @@ export function App() {
     if (!target) return;
     const nowIso = new Date().toISOString();
     const updatedPlans = savedPlans.map((p) =>
-      p.id === activePlanId
-        ? { ...p, routines, weeklySchedule: settings.weeklySchedule, updatedAt: nowIso }
-        : p
+      p.id === activePlanId ? { ...p, routines, updatedAt: nowIso } : p
     );
+    // Switching Plan Categories on PLAN never replaces your single unified Weekly Schedule!
     setSettings((prev) => ({
       ...prev,
       activePlanId: target.id,
       planName: target.name,
       workoutLocation: target.location,
-      weeklyGoalDays: target.weeklyGoalDays || target.routines.length || 4,
-      weeklySchedule: target.weeklySchedule,
       savedPlans: updatedPlans,
     }));
     setRoutines(target.routines);
@@ -1252,45 +1286,57 @@ export function App() {
     setTab('PLAN');
   };
 
-  const handleAssignWeekday = (weekday: number, routineId: string | null) => {
-    const current = resolveWeeklySchedule(routines, settings.weeklySchedule);
-    const nextSchedule = { ...current };
-    if (routineId) {
-      nextSchedule[weekday] = routineId;
-    } else {
-      delete nextSchedule[weekday];
-    }
-    const nowIso = new Date().toISOString();
-    const assignedDaysCount = Object.keys(nextSchedule).length;
-    const nextPlans = savedPlans.map((p) =>
-      p.id === activePlanId
-        ? {
-            ...p,
-            routines,
-            weeklySchedule: nextSchedule,
-            weeklyGoalDays: assignedDaysCount || p.weeklyGoalDays,
-            updatedAt: nowIso,
-          }
-        : p
+  const commitWeeklySchedule = (nextSchedule: ResolvedWeeklySchedule) => {
+    const totalSlots = WEEKDAY_ORDER.reduce<number>(
+      (sum, d) => sum + (nextSchedule[d]?.length ?? 0),
+      0
     );
     setSettings((prev) => {
       const currentWeekKey = getCurrentWeekKey();
       const cleanedSkipped =
-        !routineId && prev.skippedWeek?.weekKey === currentWeekKey
+        prev.skippedWeek?.weekKey === currentWeekKey
           ? {
               weekKey: currentWeekKey,
-              days: prev.skippedWeek.days.filter((d) => d !== weekday),
+              days: prev.skippedWeek.days.filter(
+                (d) => (nextSchedule[d]?.length ?? 0) > 0
+              ),
             }
           : prev.skippedWeek;
       return {
         ...prev,
         weeklySchedule: nextSchedule,
-        weeklyGoalDays: assignedDaysCount || prev.weeklyGoalDays,
+        weeklyGoalDays: totalSlots || prev.weeklyGoalDays,
         skippedWeek: cleanedSkipped,
-        activePlanId,
-        savedPlans: nextPlans,
       };
     });
+  };
+
+  const handleUpdateWeekdaySlot = (
+    weekday: number,
+    slotIdx: number,
+    routineId: string | null
+  ) => {
+    const nextSchedule = updateWeekdaySlot(
+      resolvedWeeklySchedule,
+      weekday,
+      slotIdx,
+      routineId
+    );
+    commitWeeklySchedule(nextSchedule);
+  };
+
+  const handleAddWeekdayRoutine = (weekday: number, routineId: string) => {
+    const nextSchedule = addRoutineToWeekday(resolvedWeeklySchedule, weekday, routineId);
+    commitWeeklySchedule(nextSchedule);
+  };
+
+  const handleToggleRoutineWeekday = (routineId: string, weekday: number) => {
+    const nextSchedule = toggleRoutineOnWeekday(
+      resolvedWeeklySchedule,
+      routineId,
+      weekday
+    );
+    commitWeeklySchedule(nextSchedule);
   };
 
   const handleToggleSkipWeekday = (weekday: number) => {
@@ -1307,15 +1353,6 @@ export function App() {
         skippedWeek: { weekKey, days: nextDays },
       };
     });
-  };
-
-  const handleChangeRoutineWeekday = (routineId: string, weekday: number | undefined) => {
-    setRoutines((prev) =>
-      prev.map((r) => (r.id === routineId ? { ...r, scheduledWeekday: weekday } : r))
-    );
-    if (typeof weekday === 'number' && weekday >= 0 && weekday <= 6) {
-      handleAssignWeekday(weekday, routineId);
-    }
   };
 
   const handleLogGroupClassSession = (
@@ -1814,8 +1851,8 @@ export function App() {
                 canInstallNative={Boolean(installPromptEvent)}
                 isInstalledApp={isInstalledApp}
                 onInstallApp={handleInstallApp}
-                onSelectPlan={handleSelectPlan}
-                onAssignWeekday={handleAssignWeekday}
+                onUpdateWeekdaySlot={handleUpdateWeekdaySlot}
+                onAddWeekdayRoutine={handleAddWeekdayRoutine}
                 onToggleSkipWeekday={handleToggleSkipWeekday}
                 onOpenAuth={(mode) => openAuthModal(mode)}
                 onOpenDisclosure={() => setDisclosureOpen(true)}
@@ -1852,6 +1889,7 @@ export function App() {
               sessions={sessions}
               savedPlans={savedPlans}
               activePlanId={activePlanId}
+              weeklySchedule={resolvedWeeklySchedule}
               exercisesCatalog={allExercises}
               settings={settings}
               profile={athleteProfile}
@@ -1863,7 +1901,7 @@ export function App() {
               onCreateRoutine={() => setEditingRoutine(null)}
               onStartRoutine={requestStartRoutine}
               onEditRoutine={(r) => setEditingRoutine(r)}
-              onChangeRoutineWeekday={handleChangeRoutineWeekday}
+              onToggleRoutineWeekday={handleToggleRoutineWeekday}
               onDuplicateRoutine={handleDuplicateRoutine}
               onDeleteRoutine={(id) =>
                 setRoutines((prev) => cleanupOrphanRepeatGroups(prev.filter((r) => r.id !== id)))
@@ -1881,7 +1919,7 @@ export function App() {
 
           {tab === 'ACTIVITY' && (
             <ActivityView
-              routines={routines}
+              routines={allSavedRoutines}
               sessions={sessions}
               settings={settings}
               initialSubTab={activitySubTab}
@@ -1899,7 +1937,7 @@ export function App() {
           {tab === 'ANALYTICS' && (
             <AnalyticsView
               sessions={sessions}
-              routines={routines}
+              routines={allSavedRoutines}
               settings={settings}
               onStartSessionTab={() => setTab('WORKOUT')}
             />
@@ -1997,6 +2035,11 @@ export function App() {
         {editingRoutine !== undefined && (
           <RoutineEditorModal
             initialRoutine={editingRoutine}
+            initialWeekdays={
+              editingRoutine
+                ? getWeekdaysForRoutine(resolvedWeeklySchedule, editingRoutine.id)
+                : []
+            }
             allRoutines={routines}
             linkedDayNames={getLinkedDayNames(editingRoutine)}
             exercises={allExercises}

@@ -121,16 +121,18 @@ export function CalendarView({
   const calendarPlan = settings.calendarPlan ?? {};
 
   // Index recurring weekly plan routines by weekday (0 = Sun .. 6 = Sat)
-  // Uses the Sun-Sat weeklySchedule map (falling back to routine.scheduledWeekday for legacy plans)
+  // Supports multiple workouts per weekday across all Plan Categories!
   const routinesByWeekday = useMemo(() => {
     const map = new Map<number, WorkoutRoutine[]>();
     const byId = new Map(routines.map((r) => [r.id, r]));
     const schedule = resolveWeeklySchedule(routines, settings.weeklySchedule);
     for (let d = 0; d <= 6; d++) {
-      const rid = schedule[d];
-      const rt = rid ? byId.get(rid) : undefined;
-      if (rt) {
-        map.set(d, [rt]);
+      const rids = schedule[d] ?? [];
+      const list = rids
+        .map((id) => byId.get(id))
+        .filter((r): r is WorkoutRoutine => Boolean(r));
+      if (list.length > 0) {
+        map.set(d, list);
       }
     }
     return map;
