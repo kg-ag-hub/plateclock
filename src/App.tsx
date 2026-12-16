@@ -558,7 +558,6 @@ export function App() {
     restTimer.endsAtMs,
     restTimer.exerciseName,
     restTimer.setNumber,
-    restTimer.remainingSeconds,
     settings.soundEnabled,
     settings.hapticsEnabled,
   ]);
@@ -791,6 +790,8 @@ export function App() {
           ? ex
           : {
               ...ex,
+              doneEarly: false,
+              skipped: false,
               sets: ex.sets.map((s, si) =>
                 si !== setIdx
                   ? s
