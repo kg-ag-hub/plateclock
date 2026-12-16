@@ -169,6 +169,10 @@ export function HomeView({
 
   const sessionMatchesRoutine = (s: WorkoutSession, rt: WorkoutRoutine): boolean => {
     if (s.routineId === rt.id) return true;
+    // Also match by cleaned workout title so consolidating legacy duplicate days (e.g. Day 1 & Day 3) keeps completed days green!
+    const sessTitle = cleanWorkoutTitle(s.routineName).toUpperCase();
+    const rtTitle = cleanWorkoutTitle(rt.name).toUpperCase();
+    if (sessTitle && rtTitle && sessTitle === rtTitle) return true;
     return (
       rt.tag === 'GROUP CLASS' &&
       Boolean(rt.classMeta?.classTypeId) &&

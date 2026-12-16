@@ -1,4 +1,6 @@
 import {
+  ArrowDown,
+  ArrowUp,
   Bell,
   BellRing,
   Calculator,
@@ -538,6 +540,22 @@ export function ActiveWorkoutView({
       ),
     });
     advanceAndScrollTo(target.id);
+  };
+
+  const moveExerciseInSession = (fromIdx: number, toIdx: number) => {
+    if (
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= active.exercises.length ||
+      toIdx >= active.exercises.length
+    ) {
+      return;
+    }
+    const next = [...active.exercises];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    onUpdateActive({ ...active, exercises: next });
   };
 
   const handleConfirmSetWithFlow = (exIdx: number, setIdx: number) => {
@@ -1100,9 +1118,33 @@ export function ActiveWorkoutView({
                           {ex.restSeconds}s
                         </button>
                       )}
+                      {active.exercises.length > 1 && (
+                        <div className="flex flex-col gap-0.5">
+                          <button
+                            type="button"
+                            disabled={exIdx === 0}
+                            onClick={() => moveExerciseInSession(exIdx, exIdx - 1)}
+                            className="flex h-4 w-6 items-center justify-center rounded bg-white/6 text-white/70 hover:bg-accent/20 hover:text-accent disabled:opacity-25 active:scale-95"
+                            title="Move exercise up"
+                            aria-label={`Move ${ex.exerciseName} up`}
+                          >
+                            <ArrowUp className="w-2.5 h-2.5 stroke-[3]" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={exIdx === active.exercises.length - 1}
+                            onClick={() => moveExerciseInSession(exIdx, exIdx + 1)}
+                            className="flex h-4 w-6 items-center justify-center rounded bg-white/6 text-white/70 hover:bg-accent/20 hover:text-accent disabled:opacity-25 active:scale-95"
+                            title="Move exercise down"
+                            aria-label={`Move ${ex.exerciseName} down`}
+                          >
+                            <ArrowDown className="w-2.5 h-2.5 stroke-[3]" />
+                          </button>
+                        </div>
+                      )}
                       <button
                         type="button"
-                        onClick={() => setExpandedExId(isExpanded ? null : ex.id)}
+                        onClick={() => (isExpanded ? setExpandedExId(null) : advanceAndScrollTo(ex.id))}
                         className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/6 text-white/75 hover:text-accent"
                         aria-label={isExpanded ? 'Collapse exercise' : 'Expand exercise'}
                       >
