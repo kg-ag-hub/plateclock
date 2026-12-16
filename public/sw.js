@@ -1,5 +1,5 @@
 // PLATECLOCK Network-First Service Worker (enables native Android WebAPK install + lock screen timer notifications)
-const CACHE_NAME = 'plateclock-shell-v4';
+const CACHE_NAME = 'plateclock-shell-v5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -39,16 +39,29 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
 
   // Always network-first so deployed JS/HTML updates appear immediately with zero stale-chunk issues
+  const isAssetFile = /\.(js|mjs|css)(\?.*)?$/i.test(url.pathname);
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
+        const contentType = res.headers.get('content-type') || '';
+        // Never cache an HTML fallback response under a JS/CSS asset URL!
+        const isSafeToCache =
+          res &&
+          res.status === 200 &&
+          res.type === 'basic' &&
+          (!isAssetFile || !contentType.includes('text/html'));
+        if (isSafeToCache) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => undefined);
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('/')))
+      .catch(() =>
+        caches.match(req).then((cached) => {
+          if (cached) return cached;
+          return isAssetFile ? Response.error() : caches.match('/');
+        })
+      )
   );
 });
 

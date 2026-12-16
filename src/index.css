@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+:root {
+  --pc-rev: 26;
+}
+
 @theme inline {
   --color-accent: var(--studio-accent);
   --color-accent-end: var(--studio-accent-end);

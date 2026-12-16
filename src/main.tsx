@@ -12,6 +12,8 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>
 );
 
+document.documentElement.dataset.plateclockBuild = '2026-12-16b';
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
