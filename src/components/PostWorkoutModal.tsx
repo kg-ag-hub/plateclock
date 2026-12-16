@@ -1,4 +1,4 @@
-import { Award, Bot, Calendar, CheckCircle2, Cloud, CloudOff, Flame, Loader2, Sparkles, Trophy, Zap } from 'lucide-react';
+import { Award, Bot, Calendar, CheckCircle2, Cloud, CloudOff, Flame, Loader2, Save, Sparkles, Trophy, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getSessionActiveCalories } from '../data/catalog';
 import type { AchievementBadge } from '../lib/progression';
@@ -11,6 +11,8 @@ interface PostWorkoutModalProps {
   settings: AppSettings;
   unit: WeightUnit;
   baselineUpdated: boolean;
+  planChanges?: string[];
+  onApplyChangesToPlan?: () => void;
   xpEarned: number;
   leveledUpTo?: number | null;
   newBadges: AchievementBadge[];
@@ -59,6 +61,8 @@ export function PostWorkoutModal({
   settings,
   unit,
   baselineUpdated,
+  planChanges = [],
+  onApplyChangesToPlan,
   xpEarned,
   leveledUpTo,
   newBadges,
@@ -75,6 +79,7 @@ export function PostWorkoutModal({
 
   const [aiHype, setAiHype] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState<boolean>(true);
+  const [dismissedPlanPrompt, setDismissedPlanPrompt] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -396,12 +401,47 @@ export function PostWorkoutModal({
             </div>
           )}
 
-          {baselineUpdated && (
-            <div className="flex items-center gap-2 rounded-xl bg-accent/10 px-3 py-2 text-[11px] font-bold text-accent">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              Routine baseline updated automatically with today&apos;s working weights &amp; reps.
+          {/* Optional Prompt: Save Today's Changes to Overwrite Saved Plan */}
+          {baselineUpdated ? (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-3.5 py-2.5 text-[11px] font-bold text-emerald-300">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              Saved Plan updated with today&apos;s workout changes!
             </div>
-          )}
+          ) : planChanges.length > 0 && onApplyChangesToPlan && !dismissedPlanPrompt ? (
+            <div className="rounded-2xl border border-accent/55 bg-accent/10 p-3.5 space-y-2.5">
+              <div className="space-y-1">
+                <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-accent">
+                  <Save className="w-3.5 h-3.5" />
+                  OVERWRITE YOUR PLAN WITH TODAY&apos;S CHANGES?
+                </p>
+                <p className="text-xs text-white/85 leading-snug">
+                  You adjusted{' '}
+                  <strong className="text-white">
+                    {session.routineName.replace(/^DAY\s+\d+\s*(?:\/\/|—|-|:)\s*/i, '').replace(/\s*\/\/\s*/g, ' — ')}
+                  </strong>
+                  :{' '}
+                  <span className="text-accent font-bold">{planChanges.join(' • ')}</span>.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDismissedPlanPrompt(true)}
+                  className="rounded-xl border border-white/12 bg-white/6 py-2.5 text-[11px] font-extrabold uppercase tracking-wider text-white/80 hover:text-white active:scale-95"
+                >
+                  Keep Original
+                </button>
+                <button
+                  type="button"
+                  onClick={onApplyChangesToPlan}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-accent py-2.5 text-[11px] font-black uppercase tracking-wider text-accent-ink shadow-accent-soft active:scale-95"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  Overwrite Plan
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           <div className="space-y-2">
             <button

@@ -180,6 +180,7 @@ export function App() {
     session: WorkoutSession;
     debrief: SessionDebrief;
     baselineUpdated: boolean;
+    planChanges?: string[];
     xpEarned: number;
     leveledUpTo: number | null;
     newBadges: AchievementBadge[];
@@ -884,7 +885,69 @@ export function App() {
     const priorUnlocked = new Set(priorProfile.badges.filter((b) => b.unlocked).map((b) => b.id));
     const newBadges = nextProfile.badges.filter((b) => b.unlocked && !priorUnlocked.has(b.id));
 
-    // Sessions strictly record accurate workout history — never overwrite the user's Workout Plan!
+    // Detect whether today's live workout differed from the saved Plan routine
+    // (added/deleted moves, reordered exercises, changed weights/reps/set counts/BW%/rest)
+    const matchedPlanRoutine = allSavedRoutines.find((r) => r.id === activeWorkout.routineId);
+    const planChanges: string[] = [];
+    if (matchedPlanRoutine && matchedPlanRoutine.tag !== 'GROUP CLASS') {
+      const origExs = matchedPlanRoutine.exercises;
+      const newExs = activeWorkout.exercises;
+      const origIds = origExs.map((e) => e.exerciseId);
+      const newIds = newExs.map((e) => e.exerciseId);
+
+      const addedCount = newIds.filter((id) => !origIds.includes(id)).length;
+      const removedCount = origIds.filter((id) => !newIds.includes(id)).length;
+      if (addedCount > 0) {
+        planChanges.push(`+${addedCount} ${addedCount === 1 ? 'exercise' : 'exercises'} added`);
+      }
+      if (removedCount > 0) {
+        planChanges.push(`${removedCount} ${removedCount === 1 ? 'exercise' : 'exercises'} deleted`);
+      }
+
+      // Check if order of shared exercises changed
+      const commonOrig = origIds.filter((id) => newIds.includes(id));
+      const commonNew = newIds.filter((id) => origIds.includes(id));
+      if (
+        commonOrig.length === commonNew.length &&
+        commonOrig.some((id, idx) => id !== commonNew[idx])
+      ) {
+        planChanges.push('order changed');
+      }
+
+      // Check if weights, reps, set counts, BW%, or rest timers changed on any shared move
+      let weightsOrSetsChanged = false;
+      let restChanged = false;
+      for (const nex of newExs) {
+        if (nex.skipped) continue;
+        const oex = origExs.find((e) => e.exerciseId === nex.exerciseId);
+        if (!oex) continue;
+        if (oex.restSeconds !== nex.restSeconds) restChanged = true;
+        if (oex.sets.length !== nex.sets.length) {
+          weightsOrSetsChanged = true;
+        } else {
+          for (let si = 0; si < nex.sets.length; si++) {
+            if (
+              oex.sets[si].weight !== nex.sets[si].weight ||
+              oex.sets[si].reps !== nex.sets[si].reps
+            ) {
+              weightsOrSetsChanged = true;
+              break;
+            }
+          }
+        }
+        if (
+          oex.bwPercent !== undefined &&
+          nex.bwPercent !== undefined &&
+          oex.bwPercent !== nex.bwPercent
+        ) {
+          weightsOrSetsChanged = true;
+        }
+      }
+      if (weightsOrSetsChanged) planChanges.push('weights/reps/sets updated');
+      if (restChanged) planChanges.push('rest timer updated');
+    }
+
+    // Sessions strictly record accurate workout history — never overwrite the user's Workout Plan automatically!
     const baselineUpdated = false;
     const nextRoutines = routines.map((r) =>
       r.id === activeWorkout.routineId ? { ...r, lastPerformedAt: completedAt } : r
@@ -934,11 +997,81 @@ export function App() {
       session: newSession,
       debrief,
       baselineUpdated,
+      planChanges,
       xpEarned,
       leveledUpTo,
       newBadges,
     });
     setTab('WORKOUT');
+  };
+
+  const handleApplySessionToPlan = () => {
+    if (!completedSummary) return;
+    const sess = completedSummary.session;
+    const targetRoutine = allSavedRoutines.find((r) => r.id === sess.routineId);
+    if (!targetRoutine || targetRoutine.tag === 'GROUP CLASS') return;
+
+    const exMap = new Map(allExercises.map((e) => [e.id, e]));
+    const updatedExercises = sess.exercises.map((lex, idx) => {
+      // If a move was only skipped today, preserve its original planned sets/rest cleanly
+      const origMatch = targetRoutine.exercises.find((e) => e.exerciseId === lex.exerciseId);
+      if (lex.skipped && origMatch) {
+        return {
+          ...origMatch,
+          sets: origMatch.sets.map((s) => ({ ...s })),
+        };
+      }
+      return {
+        id: origMatch?.id ?? `re-upd-${Date.now().toString(36)}-${idx}`,
+        exerciseId: lex.exerciseId,
+        restSeconds: lex.restSeconds,
+        bwPercent: lex.bwPercent,
+        sets: lex.sets.map((s) => ({ weight: s.weight, reps: s.reps })),
+      };
+    });
+
+    const newSubtitle = updatedExercises
+      .slice(0, 4)
+      .map((re) => exMap.get(re.exerciseId)?.name ?? re.exerciseId)
+      .join(', ');
+
+    const updatedRoutine: WorkoutRoutine = {
+      ...targetRoutine,
+      subtitle: newSubtitle || targetRoutine.subtitle,
+      exercises: updatedExercises,
+      lastPerformedAt: sess.completedAt,
+    };
+
+    const inActivePlan = routines.some((r) => r.id === updatedRoutine.id);
+    const nextActiveRoutines = inActivePlan
+      ? syncRoutineToGroup(routines, updatedRoutine)
+      : routines;
+    if (inActivePlan) {
+      setRoutines(nextActiveRoutines);
+    }
+
+    const nowIso = new Date().toISOString();
+    const nextSavedPlans = savedPlans.map((plan) => {
+      if (plan.id === activePlanId) {
+        return { ...plan, routines: nextActiveRoutines, updatedAt: nowIso };
+      }
+      if (plan.routines.some((r) => r.id === updatedRoutine.id)) {
+        return {
+          ...plan,
+          routines: syncRoutineToGroup(plan.routines, updatedRoutine),
+          updatedAt: nowIso,
+        };
+      }
+      return plan;
+    });
+
+    setSettings((prev) => ({
+      ...prev,
+      activePlanId,
+      savedPlans: nextSavedPlans,
+    }));
+
+    setCompletedSummary((prev) => (prev ? { ...prev, baselineUpdated: true } : prev));
   };
 
   const handleSaveRoutine = (
@@ -2206,7 +2339,7 @@ export function App() {
                 planName: finalName,
                 activePlanId: nextActivePlanId,
                 savedPlans: nextSavedPlans,
-                weeklySchedule: undefined,
+                weeklySchedule: existingNonEmpty.length === 0 ? undefined : prev.weeklySchedule,
                 workoutLocation: location,
                 weeklyGoalDays,
               }));
@@ -2228,6 +2361,8 @@ export function App() {
             settings={settings}
             unit={settings.unit}
             baselineUpdated={completedSummary.baselineUpdated}
+            planChanges={completedSummary.planChanges}
+            onApplyChangesToPlan={handleApplySessionToPlan}
             xpEarned={completedSummary.xpEarned}
             leveledUpTo={completedSummary.leveledUpTo}
             newBadges={completedSummary.newBadges}
