@@ -558,6 +558,17 @@ export function ActiveWorkoutView({
     onUpdateActive({ ...active, exercises: next });
   };
 
+  const handleRemoveExerciseFromSession = (exIdx: number) => {
+    const target = active.exercises[exIdx];
+    if (!target) return;
+    const nextList = active.exercises.filter((_, i) => i !== exIdx);
+    onUpdateActive({ ...active, exercises: nextList });
+    if (expandedExId === target.id) {
+      const nextPending = nextList.find((e) => !e.skipped && !isExDone(e));
+      advanceAndScrollTo(nextPending?.id ?? nextList[0]?.id ?? null);
+    }
+  };
+
   const handleConfirmSetWithFlow = (exIdx: number, setIdx: number) => {
     const targetEx = active.exercises[exIdx];
     const targetSet = targetEx?.sets[setIdx];
@@ -1097,14 +1108,27 @@ export function ActiveWorkoutView({
                 {/* Right side quick action: Restore (if skipped) OR Rest pill + Expand Chevron */}
                 <div className="flex shrink-0 items-center gap-1.5">
                   {isSkipped ? (
-                    <button
-                      type="button"
-                      onClick={() => handleRestoreExercise(exIdx)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 py-1.5 text-[10px] font-black uppercase text-white hover:border-accent hover:text-accent active:scale-95"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      Undo
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleRestoreExercise(exIdx)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/8 px-2.5 py-1.5 text-[10px] font-black uppercase text-white hover:border-accent hover:text-accent active:scale-95"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Undo
+                      </button>
+                      {active.exercises.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveExerciseFromSession(exIdx)}
+                          className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/50 hover:border-[#FF2A3C]/50 hover:text-[#FF6B6B] active:scale-95"
+                          title={`Delete ${ex.exerciseName} from today's session`}
+                          aria-label={`Delete ${ex.exerciseName}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <>
                       {isExpanded && settings.autoStartRestTimer && (
@@ -1631,13 +1655,24 @@ export function ActiveWorkoutView({
                       </div>
                     )}
 
-                    {/* Row 2: Flow Controls (Finish Early with Done Sets / Skip Exercise Today) */}
-                    {!isDone && (
-                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/6">
+                    {/* Row 2: Flow Controls (Delete / Skip Today / Done & Rate) */}
+                    {!isDone ? (
+                      <div className="flex items-center gap-2 pt-1 border-t border-white/6">
+                        {active.exercises.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveExerciseFromSession(exIdx)}
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#FF2A3C]/30 bg-[#FF2A3C]/10 text-[#FF6B6B] hover:bg-[#FF2A3C] hover:text-white active:scale-95 transition-colors"
+                            title={`Delete ${ex.exerciseName} from today's session`}
+                            aria-label={`Delete ${ex.exerciseName}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleSkipExerciseToday(exIdx)}
-                          className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[#0E0E12] py-2.5 text-[11px] font-extrabold uppercase tracking-wider text-[#A1A1AA] hover:border-white/25 hover:text-white active:scale-95"
+                          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[#0E0E12] py-2.5 text-[11px] font-extrabold uppercase tracking-wider text-[#A1A1AA] hover:border-white/25 hover:text-white active:scale-95"
                         >
                           <SkipForward className="w-3.5 h-3.5" />
                           Skip Today
@@ -1645,14 +1680,27 @@ export function ActiveWorkoutView({
                         <button
                           type="button"
                           onClick={() => handleFinishExerciseEarly(exIdx)}
-                          className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/18 border border-emerald-500/40 py-2.5 text-[11px] font-black uppercase tracking-wider text-emerald-400 hover:bg-emerald-500 hover:text-[#09090B] active:scale-95 transition-colors"
+                          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500/18 border border-emerald-500/40 py-2.5 text-[11px] font-black uppercase tracking-wider text-emerald-400 hover:bg-emerald-500 hover:text-[#09090B] active:scale-95 transition-colors"
                         >
                           <Check className="w-3.5 h-3.5 stroke-[3]" />
                           {doneSets > 0 && doneSets < ex.sets.length
-                            ? `Done (${doneSets}/${ex.sets.length} Sets) →`
+                            ? `Done (${doneSets}/${ex.sets.length}) →`
                             : 'Done & Rate →'}
                         </button>
                       </div>
+                    ) : (
+                      active.exercises.length > 1 && (
+                        <div className="flex justify-end pt-1 border-t border-white/6">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveExerciseFromSession(exIdx)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-[#FF2A3C]/30 bg-[#FF2A3C]/10 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-[#FF6B6B] hover:bg-[#FF2A3C] hover:text-white active:scale-95 transition-colors"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Delete Exercise
+                          </button>
+                        </div>
+                      )
                     )}
                   </div>
                 </div>
