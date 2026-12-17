@@ -3,10 +3,13 @@ import {
   Award,
   Calendar,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Download,
   Dumbbell,
   Flame,
+  Lock,
   LogIn,
   Play,
   Plus,
@@ -115,6 +118,7 @@ export function HomeView({
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [showStartersForActive, setShowStartersForActive] = useState(false);
   const [addingSlotForDay, setAddingSlotForDay] = useState<number | null>(null);
+  const [weekOffset, setWeekOffset] = useState(0); // 0 = This Week, -1 = Last Week, +1 = Next Week
 
   const isMobileDevice =
     typeof navigator !== 'undefined' &&
@@ -144,13 +148,48 @@ export function HomeView({
     }
   }
 
-  // Weekly stats (resets every Sunday 12:00 AM local time)
+  // Weekly stats & multi-week navigation (weeks run Sunday 12:00 AM -> Saturday 11:59 PM local time)
   const nowDate = new Date();
-  const weekStartMs = getStartOfCurrentWeekMs(nowDate);
+  const startOfTodayMs = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate(),
+    0,
+    0,
+    0,
+    0
+  ).getTime();
+  const currentWeekStartMs = getStartOfCurrentWeekMs(nowDate);
+  const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+  const viewedWeekStartMs = currentWeekStartMs + weekOffset * WEEK_MS;
+  const viewedWeekEndMs = viewedWeekStartMs + WEEK_MS;
+  const isViewingCurrentWeek = weekOffset === 0;
+  const isViewingFutureWeek = weekOffset > 0;
+  const viewedStartDate = new Date(viewedWeekStartMs);
+  const viewedEndDate = new Date(viewedWeekStartMs + 6 * 24 * 60 * 60 * 1000);
+  const viewedWeekRangeLabel = `${viewedStartDate.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  })} – ${viewedEndDate.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  })}`;
+  const viewedWeekHeading =
+    weekOffset === 0
+      ? 'THIS WEEK'
+      : weekOffset === -1
+      ? 'LAST WEEK'
+      : weekOffset === 1
+      ? 'NEXT WEEK'
+      : weekOffset < 0
+      ? `${Math.abs(weekOffset)} WEEKS AGO`
+      : `IN ${weekOffset} WEEKS`;
+
   const realSessions = sessions.filter((s) => !s.id.startsWith('demo-'));
-  const weekSessions = realSessions.filter(
-    (s) => new Date(s.completedAt).getTime() >= weekStartMs
-  );
+  const weekSessions = realSessions.filter((s) => {
+    const ms = new Date(s.completedAt).getTime();
+    return ms >= viewedWeekStartMs && ms < viewedWeekEndMs;
+  });
   const weeklySchedule = resolveWeeklySchedule(allRoutines, settings.weeklySchedule, routines);
   const totalScheduledWorkouts = WEEKDAY_ORDER.reduce<number>((sum, d) => sum + (weeklySchedule[d]?.length ?? 0), 0);
   const goalDays = Math.max(1, totalScheduledWorkouts || settings.weeklyGoalDays || allRoutines.length || 4);
@@ -159,10 +198,19 @@ export function HomeView({
     0
   );
 
-  // Match this week's logged sessions 1-to-1 against every scheduled slot (keyed by `${dow}:${slotIdx}`):
-  // 1) Same-weekday matches claim their exact day's matching slot first (supports multiple workouts on one day!).
-  // 2) Remaining logged sessions claim the first still-uncompleted matching slot across the week.
-  // 3) Any extra unscheduled workouts/classes logged this week display cleanly on the weekday they were done!
+  // Group every real session logged during the viewed week by exact weekday (0..6) for locked historical days
+  const sessionsByExactWeekday = new Map<number, WorkoutSession[]>();
+  const weekSessionsOldestFirst = [...weekSessions].sort(
+    (a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime()
+  );
+  for (const s of weekSessionsOldestFirst) {
+    const dow = new Date(s.completedAt).getDay();
+    const arr = sessionsByExactWeekday.get(dow) ?? [];
+    arr.push(s);
+    sessionsByExactWeekday.set(dow, arr);
+  }
+
+  // Match this week's logged sessions 1-to-1 against scheduled slots (only for current week; past weeks render pure locked history!)
   const matchedBySlotKey = new Map<string, WorkoutSession>();
   const extraSessionsByWeekday = new Map<number, WorkoutSession[]>();
   const usedWeekSessionIds = new Set<string>();
@@ -180,67 +228,65 @@ export function HomeView({
     );
   };
 
-  const weekSessionsOldestFirst = [...weekSessions].sort(
-    (a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime()
-  );
-
-  // Pass 1: exact weekday slot match
-  for (const s of weekSessionsOldestFirst) {
-    const dow = new Date(s.completedAt).getDay();
-    const daySlots = weeklySchedule[dow] ?? [];
-    for (let slotIdx = 0; slotIdx < daySlots.length; slotIdx++) {
-      const slotKey = `${dow}:${slotIdx}`;
-      if (matchedBySlotKey.has(slotKey)) continue;
-      const rt = routinesById.get(daySlots[slotIdx]);
-      if (rt && sessionMatchesRoutine(s, rt)) {
-        matchedBySlotKey.set(slotKey, s);
-        usedWeekSessionIds.add(s.id);
-        break;
-      }
-    }
-  }
-
-  // Pass 2: flexible day-swap match across remaining unmatched slots
-  for (const s of weekSessionsOldestFirst) {
-    if (usedWeekSessionIds.has(s.id)) continue;
-    let matched = false;
-    for (const d of WEEKDAY_ORDER) {
-      const daySlots = weeklySchedule[d] ?? [];
+  if (isViewingCurrentWeek) {
+    // Pass 1: exact weekday slot match
+    for (const s of weekSessionsOldestFirst) {
+      const dow = new Date(s.completedAt).getDay();
+      const daySlots = weeklySchedule[dow] ?? [];
       for (let slotIdx = 0; slotIdx < daySlots.length; slotIdx++) {
-        const slotKey = `${d}:${slotIdx}`;
+        const slotKey = `${dow}:${slotIdx}`;
         if (matchedBySlotKey.has(slotKey)) continue;
         const rt = routinesById.get(daySlots[slotIdx]);
         if (rt && sessionMatchesRoutine(s, rt)) {
           matchedBySlotKey.set(slotKey, s);
           usedWeekSessionIds.add(s.id);
-          matched = true;
           break;
         }
       }
-      if (matched) break;
+    }
+
+    // Pass 2: flexible day-swap match across remaining unmatched slots
+    for (const s of weekSessionsOldestFirst) {
+      if (usedWeekSessionIds.has(s.id)) continue;
+      let matched = false;
+      for (const d of WEEKDAY_ORDER) {
+        const daySlots = weeklySchedule[d] ?? [];
+        for (let slotIdx = 0; slotIdx < daySlots.length; slotIdx++) {
+          const slotKey = `${d}:${slotIdx}`;
+          if (matchedBySlotKey.has(slotKey)) continue;
+          const rt = routinesById.get(daySlots[slotIdx]);
+          if (rt && sessionMatchesRoutine(s, rt)) {
+            matchedBySlotKey.set(slotKey, s);
+            usedWeekSessionIds.add(s.id);
+            matched = true;
+            break;
+          }
+        }
+        if (matched) break;
+      }
+    }
+
+    // Pass 3: any extra unscheduled workouts / classes completed this week
+    for (const s of weekSessionsOldestFirst) {
+      if (usedWeekSessionIds.has(s.id)) continue;
+      const dow = new Date(s.completedAt).getDay();
+      const list = extraSessionsByWeekday.get(dow) ?? [];
+      list.push(s);
+      extraSessionsByWeekday.set(dow, list);
     }
   }
 
-  // Pass 3: any extra unscheduled workouts / classes completed this week
-  for (const s of weekSessionsOldestFirst) {
-    if (usedWeekSessionIds.has(s.id)) continue;
-    const dow = new Date(s.completedAt).getDay();
-    const list = extraSessionsByWeekday.get(dow) ?? [];
-    list.push(s);
-    extraSessionsByWeekday.set(dow, list);
-  }
-
-  // Skipped weekdays for THIS week only (auto-resets every Sunday 12:00 AM)
-  const currentWeekKey = getCurrentWeekKey(nowDate);
+  // Skipped weekdays scoped strictly to the viewed week key (so skipping a day this week never bleeds into next week!)
+  const viewedWeekKey = getCurrentWeekKey(viewedStartDate);
   const skippedDaysSet = new Set<number>(
-    settings.skippedWeek?.weekKey === currentWeekKey ? settings.skippedWeek.days : []
+    settings.skippedWeek?.weekKey === viewedWeekKey ? settings.skippedWeek.days : []
   );
 
-  // Highlighted "UP NEXT" slot: Today's first uncompleted slot if not skipped, else next uncompleted & unskipped slot forward
+  // Highlighted "UP NEXT" slot (only on Current Week, from Today forward)
   const todayDow = nowDate.getDay();
   const upNextTarget: { dow: number; slotIdx: number } | undefined = (() => {
-    for (let offset = 0; offset < 7; offset++) {
-      const d = (todayDow + offset) % 7;
+    if (!isViewingCurrentWeek) return undefined;
+    for (let d = todayDow; d <= 6; d++) {
       if (skippedDaysSet.has(d)) continue;
       const daySlots = weeklySchedule[d] ?? [];
       for (let slotIdx = 0; slotIdx < daySlots.length; slotIdx++) {
@@ -561,66 +607,156 @@ export function HomeView({
             </div>
           )}
 
-          {/* ONE Unified Full-Width Weekly Calendar (SUN–SAT, Plans as Dropdown Categories, Multi-Workout Days!) */}
+          {/* ONE Unified Full-Width Weekly Calendar (Scroll Past/Future Weeks, Completed/Past Days Locked to History!) */}
           {allRoutines.length > 0 && (
               <div className="rounded-2xl sm:rounded-3xl border border-white/10 bg-[#121216] p-3 sm:p-5 space-y-2.5 sm:space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <h2 className="font-display italic text-xl sm:text-3xl font-black uppercase leading-none text-white">
                       WEEKLY SCHEDULE
                     </h2>
                     <p className="mt-0.5 text-[10px] font-bold text-[#7A7A86]">
-                      Tap a day to skip • <span className="text-white/75">+</span> adds a 2nd workout
+                      {weekOffset < 0
+                        ? 'Past week locked to history'
+                        : weekOffset > 0
+                        ? 'Upcoming recurring lineup'
+                        : 'Tap future day to skip • + adds 2nd workout'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={onOpenQuickLogClass}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg sm:rounded-xl border border-white/12 bg-white/6 px-2.5 py-1.5 sm:px-3 sm:py-2 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-white hover:border-accent/50 hover:text-accent active:scale-95"
-                  >
-                    <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-accent" />
-                    Log Class
-                  </button>
+
+                  {/* Week Navigator (< Dec 13 – Dec 19 >) + Log Class */}
+                  <div className="flex items-center gap-1.5">
+                    <div className="inline-flex items-center gap-0.5 rounded-lg sm:rounded-xl border border-white/10 bg-[#0B0B10] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingSlotForDay(null);
+                          setWeekOffset((w) => Math.max(-52, w - 1));
+                        }}
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-white/8 hover:text-white active:scale-95"
+                        title="Previous week"
+                        aria-label="Previous week"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingSlotForDay(null);
+                          setWeekOffset(0);
+                        }}
+                        className="px-1.5 sm:px-2 font-mono-num text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-white hover:text-accent whitespace-nowrap"
+                        title={weekOffset !== 0 ? 'Jump back to this week' : viewedWeekHeading}
+                      >
+                        {viewedWeekRangeLabel}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingSlotForDay(null);
+                          setWeekOffset((w) => Math.min(52, w + 1));
+                        }}
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-[#A1A1AA] hover:bg-white/8 hover:text-white active:scale-95"
+                        title="Next week"
+                        aria-label="Next week"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {weekOffset !== 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingSlotForDay(null);
+                          setWeekOffset(0);
+                        }}
+                        className="rounded-lg sm:rounded-xl border border-accent/40 bg-accent/15 px-2 py-1.5 text-[10px] font-black uppercase tracking-wider text-accent hover:bg-accent hover:text-accent-ink active:scale-95 transition-colors"
+                      >
+                        Today
+                      </button>
+                    )}
+
+                    {isViewingCurrentWeek && (
+                      <button
+                        type="button"
+                        onClick={onOpenQuickLogClass}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg sm:rounded-xl border border-white/12 bg-white/6 px-2.5 py-1.5 sm:px-3 sm:py-2 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-white hover:border-accent/50 hover:text-accent active:scale-95"
+                      >
+                        <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-accent" />
+                        <span className="hidden xs:inline sm:inline">Log Class</span>
+                        <span className="xs:hidden sm:hidden">Class</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {/* 7 Hard-Coded Calendar Days: Sunday -> Saturday (supports 0, 1, or 2+ workouts per day!) */}
+                {/* 7 Hard-Coded Calendar Days: Sunday -> Saturday (Past/Completed days locked to history!) */}
                 <div className="divide-y divide-white/6 rounded-xl sm:rounded-2xl border border-white/8 bg-[#0B0B10] overflow-hidden">
                   {WEEKDAY_ORDER.map((dow) => {
-                    const daySlotIds = weeklySchedule[dow] ?? [];
-                    const daySlots = daySlotIds
-                      .map((rid, slotIdx) => {
-                        const rt = routinesById.get(rid);
-                        const sess = matchedBySlotKey.get(`${dow}:${slotIdx}`);
-                        return rt ? { slotIdx, rt, sess } : null;
-                      })
-                      .filter((x): x is { slotIdx: number; rt: WorkoutRoutine; sess: WorkoutSession | undefined } =>
-                        Boolean(x)
-                      );
-                    const extraSessions = extraSessionsByWeekday.get(dow) ?? [];
-                    const hasScheduled = daySlots.length > 0;
-                    const doneSlotCount = daySlots.filter((sl) => Boolean(sl.sess)).length;
-                    const doneThisWeek =
-                      (hasScheduled && doneSlotCount === daySlots.length) ||
-                      (!hasScheduled && extraSessions.length > 0);
-                    const doneToday =
-                      doneThisWeek &&
-                      (daySlots.some((sl) => sl.sess && isSameLocalDay(sl.sess.completedAt, nowDate)) ||
-                        extraSessions.some((es) => isSameLocalDay(es.completedAt, nowDate)));
-                    const isToday = dow === todayDow;
-                    const isRestDay = !hasScheduled && extraSessions.length === 0;
-                    const isSkipped = Boolean(hasScheduled && !doneThisWeek && skippedDaysSet.has(dow));
-                    const isUpNextDay = Boolean(upNextTarget && upNextTarget.dow === dow);
-                    const canToggleSkip = Boolean(hasScheduled && !doneThisWeek);
-                    const isAddingSlot = addingSlotForDay === dow;
+                    // Actual calendar date for this weekday in the viewed Sun..Sat week
+                    const dayDate = new Date(viewedWeekStartMs + dow * 24 * 60 * 60 * 1000);
+                    const dayStartMs = new Date(
+                      dayDate.getFullYear(),
+                      dayDate.getMonth(),
+                      dayDate.getDate(),
+                      0,
+                      0,
+                      0,
+                      0
+                    ).getTime();
+                    const isToday = dayStartMs === startOfTodayMs;
+                    const isPastDay = dayStartMs < startOfTodayMs;
 
-                    // Actual calendar date for this weekday in the current Sun..Sat week
-                    const dayDate = new Date(weekStartMs + dow * 24 * 60 * 60 * 1000);
                     const dateNumeric = `${dayDate.getMonth() + 1}/${dayDate.getDate()}`;
                     const monthShort = dayDate.toLocaleDateString(undefined, { month: 'short' });
                     const dateShort = dayDate.toLocaleDateString(undefined, {
                       month: 'short',
                       day: 'numeric',
                     });
+
+                    // Sessions logged on this exact past calendar day
+                    const exactDaySessions = sessionsByExactWeekday.get(dow) ?? [];
+
+                    const daySlotIds = weeklySchedule[dow] ?? [];
+                    const daySlots = daySlotIds
+                      .map((rid, slotIdx) => {
+                        const rt = routinesById.get(rid);
+                        const sess = isViewingCurrentWeek
+                          ? matchedBySlotKey.get(`${dow}:${slotIdx}`)
+                          : undefined;
+                        return rt ? { slotIdx, rt, sess } : null;
+                      })
+                      .filter((x): x is { slotIdx: number; rt: WorkoutRoutine; sess: WorkoutSession | undefined } =>
+                        Boolean(x)
+                      );
+                    const extraSessions = isViewingCurrentWeek
+                      ? extraSessionsByWeekday.get(dow) ?? []
+                      : [];
+                    const hasScheduled = daySlots.length > 0;
+                    const doneSlotCount = daySlots.filter((sl) => Boolean(sl.sess)).length;
+
+                    const doneThisWeek = isPastDay
+                      ? exactDaySessions.length > 0
+                      : (hasScheduled && doneSlotCount === daySlots.length) ||
+                        (!hasScheduled && extraSessions.length > 0);
+                    const doneToday = Boolean(
+                      isToday &&
+                        (daySlots.some((sl) => sl.sess && isSameLocalDay(sl.sess.completedAt, nowDate)) ||
+                          extraSessions.some((es) => isSameLocalDay(es.completedAt, nowDate)))
+                    );
+                    const isRestDay = isPastDay
+                      ? exactDaySessions.length === 0 && !skippedDaysSet.has(dow)
+                      : !hasScheduled && extraSessions.length === 0;
+                    const isSkipped = isPastDay
+                      ? exactDaySessions.length === 0 && skippedDaysSet.has(dow)
+                      : Boolean(isViewingCurrentWeek && hasScheduled && !doneThisWeek && skippedDaysSet.has(dow));
+                    const isUpNextDay = Boolean(upNextTarget && upNextTarget.dow === dow);
+                    // Only allow tap-to-skip on today or future days in the current week that aren't done yet
+                    const canToggleSkip = Boolean(
+                      isViewingCurrentWeek && !isPastDay && hasScheduled && !doneThisWeek
+                    );
+                    const isAddingSlot = addingSlotForDay === dow && !isPastDay;
 
                     const renderSessionStats = (sess: WorkoutSession) =>
                       sess.groupClass ? (
@@ -653,6 +789,32 @@ export function HomeView({
                         </p>
                       );
 
+                    const renderLockedHistoryCard = (
+                      sess: WorkoutSession,
+                      trailingSlot?: React.ReactNode
+                    ) => (
+                      <div key={sess.id} className="space-y-0.5 sm:space-y-1">
+                        <div className="flex items-center gap-1.5 sm:gap-2">
+                          <button
+                            type="button"
+                            onClick={onOpenHistory}
+                            title="Locked to history — tap to inspect set-by-set details"
+                            className="flex flex-1 min-w-0 items-center justify-between gap-2 rounded-lg sm:rounded-xl border border-emerald-500/35 bg-[#0D2118] px-2.5 py-1.5 sm:px-3 sm:py-2 text-left hover:border-emerald-400/60 transition-colors"
+                          >
+                            <span className="truncate text-xs sm:text-sm font-extrabold uppercase text-emerald-200">
+                              {cleanWorkoutTitle(sess.routineName)}
+                            </span>
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/18 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-emerald-300">
+                              <Lock className="w-2.5 h-2.5" />
+                              <span className="hidden sm:inline">Logged</span>
+                            </span>
+                          </button>
+                          {trailingSlot}
+                        </div>
+                        {renderSessionStats(sess)}
+                      </div>
+                    );
+
                     return (
                       <div
                         key={dow}
@@ -668,7 +830,7 @@ export function HomeView({
                             : 'bg-transparent hover:bg-white/[0.02]'
                         }`}
                       >
-                        {/* LEFT: Hard-Coded Day of Week (tap badge on any uncompleted workout day to toggle Skipped red!) */}
+                        {/* LEFT: Hard-Coded Day of Week (past/done days locked; tap today/future badge to skip) */}
                         <button
                           type="button"
                           disabled={!canToggleSkip}
@@ -803,18 +965,28 @@ export function HomeView({
                             </div>
                             <p className="mt-0.5 font-mono-num text-[10px] font-bold text-[#7A7A86]">
                               {dateShort}
-                              {doneThisWeek && !doneToday ? ' • Done' : ''}
-                              {isSkipped ? ' • Tap to undo' : ''}
-                              {isRestDay ? ' • Recovery' : ''}
-                              {daySlots.length > 1 ? ` • ${daySlots.length} workouts` : ''}
+                              {doneThisWeek && !doneToday ? ' • Locked' : ''}
+                              {isSkipped && !isPastDay ? ' • Tap to undo' : ''}
+                              {isRestDay ? (isPastDay ? ' • Rested' : ' • Recovery') : ''}
+                              {!isPastDay && daySlots.length > 1 ? ` • ${daySlots.length} workouts` : ''}
                             </p>
                           </div>
                         </button>
 
-                        {/* RIGHT AREA: 0, 1, or 2+ Workout Slots + Optional Extra Logged Workouts */}
+                        {/* RIGHT AREA: Past Days Locked to History | Today & Future Editable */}
                         <div className="flex-1 min-w-0 space-y-2">
-                          {daySlots.length === 0 ? (
-                            /* Rest Day single selector (Plans appear as categories!) */
+                          {isPastDay ? (
+                            /* STRICTLY PAST DAY: 100% Locked to History (zero dropdowns, zero Start/Again buttons!) */
+                            exactDaySessions.length > 0 ? (
+                              exactDaySessions.map((sess) => renderLockedHistoryCard(sess))
+                            ) : (
+                              <div className="flex items-center justify-between rounded-lg sm:rounded-xl border border-[#2C3732] bg-[#131816]/80 px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-bold text-[#7F948B]">
+                                <span>{isSkipped ? 'Skipped' : 'Rest Day'}</span>
+                                <Lock className="w-3 h-3 opacity-50" />
+                              </div>
+                            )
+                          ) : daySlots.length === 0 ? (
+                            /* Today or Future Rest Day: pick any workout from Plan Categories */
                             <div className="flex items-center gap-1.5 sm:gap-2">
                               <select
                                 value=""
@@ -830,7 +1002,7 @@ export function HomeView({
                               </select>
                             </div>
                           ) : (
-                            /* One or more assigned workouts on this day */
+                            /* Today or Future Scheduled Workout Slots */
                             daySlots.map(({ slotIdx, rt, sess }) => {
                               const slotDone = Boolean(sess);
                               const isUpNextSlot = Boolean(
@@ -838,6 +1010,25 @@ export function HomeView({
                                   upNextTarget.dow === dow &&
                                   upNextTarget.slotIdx === slotIdx
                               );
+
+                              // Completed slot on Today: LOCKED to History (no "Again" button!), still allow "+" to add a 2nd workout today!
+                              if (slotDone && sess) {
+                                return renderLockedHistoryCard(
+                                  sess,
+                                  slotIdx === 0 && !isAddingSlot ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setAddingSlotForDay(dow)}
+                                      className="flex h-8 w-7 sm:h-9 sm:w-8 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-white/10 bg-white/4 text-[#8E8E98] hover:border-accent/50 hover:text-accent active:scale-95 transition-colors"
+                                      title={`Add a 2nd workout to ${WEEKDAY_FULL[dow]}`}
+                                      aria-label={`Add a 2nd workout to ${WEEKDAY_FULL[dow]}`}
+                                    >
+                                      <Plus className="w-3.5 h-3.5" />
+                                    </button>
+                                  ) : undefined
+                                );
+                              }
+
                               return (
                                 <div key={`${dow}-${slotIdx}-${rt.id}`} className="space-y-0.5 sm:space-y-1">
                                   <div className="flex items-center gap-1.5 sm:gap-2">
@@ -848,9 +1039,7 @@ export function HomeView({
                                       }
                                       aria-label={`Workout ${slotIdx + 1} assigned to ${WEEKDAY_FULL[dow]}`}
                                       className={`flex-1 min-w-0 rounded-lg sm:rounded-xl border px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
-                                        slotDone
-                                          ? 'border-emerald-500/40 bg-[#0D2118] text-emerald-200'
-                                          : isSkipped
+                                        isSkipped
                                           ? 'border-rose-500/35 bg-[#1B0F13] text-rose-200/75'
                                           : isUpNextSlot
                                           ? 'border-accent/45 bg-[#19160E] text-white'
@@ -875,39 +1064,31 @@ export function HomeView({
                                       </button>
                                     )}
 
-                                    {/* Per-slot Action Button (Start / Again / Check In) */}
-                                    <div className="flex shrink-0 justify-end sm:w-[96px]">
-                                      <button
-                                        type="button"
-                                        onClick={() => onStartRoutine(rt)}
-                                        className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl font-display font-black uppercase tracking-wider active:scale-95 transition-colors ${
-                                          isUpNextSlot
-                                            ? 'bg-accent px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-base text-accent-ink shadow-accent-soft'
-                                            : slotDone
-                                            ? 'border border-emerald-500/35 bg-emerald-500/12 h-8 w-8 sm:h-auto sm:w-auto sm:px-3 sm:py-2 text-[10px] font-sans font-extrabold text-emerald-300 hover:bg-emerald-500/20'
-                                            : 'border border-white/12 bg-white/6 h-8 w-8 sm:h-auto sm:w-auto sm:px-3 sm:py-2 text-xs text-white/85 hover:border-accent/50 hover:text-accent'
-                                        }`}
-                                        title={
-                                          slotDone
-                                            ? 'Completed this week — tap to run again'
-                                            : `Start ${cleanWorkoutTitle(rt.name)}`
-                                        }
-                                      >
-                                        <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
-                                        {isUpNextSlot ? (
-                                          <span>{rt.tag === 'GROUP CLASS' ? 'Log' : 'Start'}</span>
-                                        ) : (
-                                          <span className="hidden sm:inline">
-                                            {slotDone ? 'Again' : 'Start'}
-                                          </span>
-                                        )}
-                                      </button>
-                                    </div>
+                                    {/* Per-slot Action Button (only on Current Week; Future Weeks are clean preview/planning!) */}
+                                    {!isViewingFutureWeek && (
+                                      <div className="flex shrink-0 justify-end sm:w-[96px]">
+                                        <button
+                                          type="button"
+                                          onClick={() => onStartRoutine(rt)}
+                                          className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl font-display font-black uppercase tracking-wider active:scale-95 transition-colors ${
+                                            isUpNextSlot
+                                              ? 'bg-accent px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-base text-accent-ink shadow-accent-soft'
+                                              : 'border border-white/12 bg-white/6 h-8 w-8 sm:h-auto sm:w-auto sm:px-3 sm:py-2 text-xs text-white/85 hover:border-accent/50 hover:text-accent'
+                                          }`}
+                                          title={`Start ${cleanWorkoutTitle(rt.name)}`}
+                                        >
+                                          <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
+                                          {isUpNextSlot ? (
+                                            <span>{rt.tag === 'GROUP CLASS' ? 'Log' : 'Start'}</span>
+                                          ) : (
+                                            <span className="hidden sm:inline">Start</span>
+                                          )}
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
 
-                                  {sess ? (
-                                    renderSessionStats(sess)
-                                  ) : rt.subtitle ? (
+                                  {rt.subtitle ? (
                                     <p className="hidden sm:block truncate pl-1 text-[11px] text-[#7A7A86]">
                                       {rt.subtitle}
                                     </p>
@@ -917,7 +1098,7 @@ export function HomeView({
                             })
                           )}
 
-                          {/* Inline "+ Add another workout" picker when user tapped "+" on this day */}
+                          {/* Inline "+ Add another workout" picker when user tapped "+" on today/future day */}
                           {isAddingSlot && (
                             <div className="flex items-center gap-1.5 pt-0.5">
                               <select
@@ -945,24 +1126,8 @@ export function HomeView({
                             </div>
                           )}
 
-                          {/* Any extra unscheduled workouts or classes completed on this day */}
-                          {extraSessions.map((es) => (
-                            <div
-                              key={es.id}
-                              className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 space-y-0.5"
-                            >
-                              <div className="flex items-center gap-1.5 text-[11px] font-black uppercase text-emerald-200 truncate">
-                                <Check className="w-3 h-3 shrink-0 stroke-[3]" />
-                                <span className="truncate">
-                                  {cleanWorkoutTitle(es.routineName)}
-                                </span>
-                                <span className="ml-auto shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[8px] font-black text-emerald-300">
-                                  BONUS
-                                </span>
-                              </div>
-                              {renderSessionStats(es)}
-                            </div>
-                          ))}
+                          {/* Any extra unscheduled workouts or classes completed on Today */}
+                          {!isPastDay && extraSessions.map((es) => renderLockedHistoryCard(es))}
                         </div>
                       </div>
                     );
@@ -971,15 +1136,15 @@ export function HomeView({
               </div>
           )}
 
-          {/* THIS WEEK Summary Card — cleanly tucked below the Weekly Schedule */}
+          {/* THIS WEEK Summary Card — reflects whichever week you're viewing! */}
           <div className="rounded-3xl border border-white/10 bg-[#121216] p-4 sm:p-5 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-baseline gap-2.5">
                 <p className="text-[11px] font-black uppercase tracking-[0.2em] text-accent">
-                  THIS WEEK
+                  {viewedWeekHeading}
                 </p>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#6E6E78]">
-                  Resets Sun 12:00 AM
+                  {isViewingCurrentWeek ? 'Resets Sun 12:00 AM' : viewedWeekRangeLabel}
                 </p>
               </div>
               <span className="font-mono-num text-xs font-black text-white">
