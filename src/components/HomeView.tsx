@@ -1019,7 +1019,7 @@ export function HomeView({
                                     <button
                                       type="button"
                                       onClick={() => setAddingSlotForDay(dow)}
-                                      className="flex h-8 w-7 sm:h-9 sm:w-8 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-white/10 bg-white/4 text-[#8E8E98] hover:border-accent/50 hover:text-accent active:scale-95 transition-colors"
+                                      className="flex h-8 w-8 sm:h-10 sm:w-9 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-white/15 bg-white/5 text-[#9A9AA6] hover:border-accent/50 hover:text-accent active:scale-95 transition-colors"
                                       title={`Add a 2nd workout to ${WEEKDAY_FULL[dow]}`}
                                       aria-label={`Add a 2nd workout to ${WEEKDAY_FULL[dow]}`}
                                     >
@@ -1038,12 +1038,14 @@ export function HomeView({
                                         onUpdateWeekdaySlot(dow, slotIdx, e.target.value || null)
                                       }
                                       aria-label={`Workout ${slotIdx + 1} assigned to ${WEEKDAY_FULL[dow]}`}
-                                      className={`flex-1 min-w-0 rounded-lg sm:rounded-xl border px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
+                                      className={`flex-1 min-w-0 h-8 sm:h-10 rounded-lg sm:rounded-xl border px-2 sm:px-3 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
                                         isSkipped
                                           ? 'border-rose-500/35 bg-[#1B0F13] text-rose-200/75'
                                           : isUpNextSlot
-                                          ? 'border-accent/45 bg-[#19160E] text-white'
-                                          : 'border-white/12 bg-[#14141B] text-white hover:border-accent/45'
+                                          ? 'border-accent/55 bg-[#121218] text-white'
+                                          : isUpNextDay
+                                          ? 'border-accent/35 bg-[#121218] text-white hover:border-accent/60'
+                                          : 'border-white/15 bg-[#14141B] text-white hover:border-accent/45'
                                       }`}
                                     >
                                       {renderCategorizedOptions(
@@ -1051,37 +1053,75 @@ export function HomeView({
                                       )}
                                     </select>
 
-                                    {/* Compact "+" button on first slot to add a 2nd workout on this day! */}
-                                    {slotIdx === 0 && !isAddingSlot && (
+                                    {/* Uniform middle action column: "+" on Slot 1, "×" quick-remove on Slot 2+ so every dropdown aligns identically */}
+                                    {slotIdx === 0 ? (
                                       <button
                                         type="button"
-                                        onClick={() => setAddingSlotForDay(dow)}
-                                        className="flex h-8 w-7 sm:h-9 sm:w-8 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-white/10 bg-white/4 text-[#8E8E98] hover:border-accent/50 hover:text-accent active:scale-95 transition-colors"
-                                        title={`Add another workout to ${WEEKDAY_FULL[dow]}`}
-                                        aria-label={`Add another workout to ${WEEKDAY_FULL[dow]}`}
+                                        onClick={() =>
+                                          setAddingSlotForDay(isAddingSlot ? null : dow)
+                                        }
+                                        className={`flex h-8 w-8 sm:h-10 sm:w-9 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border active:scale-95 transition-colors ${
+                                          isAddingSlot
+                                            ? 'border-accent/60 bg-accent/15 text-accent'
+                                            : 'border-white/15 bg-white/5 text-[#9A9AA6] hover:border-accent/50 hover:text-accent'
+                                        }`}
+                                        title={
+                                          isAddingSlot
+                                            ? 'Close add workout picker'
+                                            : `Add another workout to ${WEEKDAY_FULL[dow]}`
+                                        }
+                                        aria-label={
+                                          isAddingSlot
+                                            ? 'Close add workout picker'
+                                            : `Add another workout to ${WEEKDAY_FULL[dow]}`
+                                        }
                                       >
-                                        <Plus className="w-3.5 h-3.5" />
+                                        <Plus
+                                          className={`w-3.5 h-3.5 transition-transform ${
+                                            isAddingSlot ? 'rotate-45' : ''
+                                          }`}
+                                        />
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => onUpdateWeekdaySlot(dow, slotIdx, null)}
+                                        className="flex h-8 w-8 sm:h-10 sm:w-9 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-white/15 bg-white/5 text-[#9A9AA6] hover:border-rose-500/50 hover:bg-rose-500/15 hover:text-rose-300 active:scale-95 transition-colors"
+                                        title={`Remove ${cleanWorkoutTitle(rt.name)} from ${WEEKDAY_FULL[dow]}`}
+                                        aria-label={`Remove ${cleanWorkoutTitle(rt.name)} from ${WEEKDAY_FULL[dow]}`}
+                                      >
+                                        <X className="w-3.5 h-3.5" />
                                       </button>
                                     )}
 
-                                    {/* Per-slot Action Button (only on Current Week; Future Weeks are clean preview/planning!) */}
+                                    {/* Per-slot Action Button (uniform width & height across all slots on a day!) */}
                                     {!isViewingFutureWeek && (
-                                      <div className="flex shrink-0 justify-end sm:w-[96px]">
+                                      <div
+                                        className={`flex shrink-0 ${
+                                          isUpNextDay
+                                            ? 'w-[70px] sm:w-[100px]'
+                                            : 'w-8 sm:w-[100px]'
+                                        }`}
+                                      >
                                         <button
                                           type="button"
                                           onClick={() => onStartRoutine(rt)}
-                                          className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl font-display font-black uppercase tracking-wider active:scale-95 transition-colors ${
+                                          className={`inline-flex h-8 sm:h-10 w-full items-center justify-center gap-1 sm:gap-1.5 rounded-lg sm:rounded-xl font-display font-black uppercase tracking-wider active:scale-95 transition-colors ${
                                             isUpNextSlot
-                                              ? 'bg-accent px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-base text-accent-ink shadow-accent-soft'
-                                              : 'border border-white/12 bg-white/6 h-8 w-8 sm:h-auto sm:w-auto sm:px-3 sm:py-2 text-xs text-white/85 hover:border-accent/50 hover:text-accent'
+                                              ? 'bg-accent text-xs sm:text-sm text-accent-ink shadow-accent-soft'
+                                              : isUpNextDay
+                                              ? 'border border-accent/45 bg-accent/14 text-xs sm:text-sm text-white hover:bg-accent/25 hover:border-accent'
+                                              : 'border border-white/15 bg-white/6 text-xs sm:text-sm text-white/85 hover:border-accent/50 hover:text-accent'
                                           }`}
                                           title={`Start ${cleanWorkoutTitle(rt.name)}`}
                                         >
-                                          <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
-                                          {isUpNextSlot ? (
+                                          <Play className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
+                                          {isUpNextDay ? (
                                             <span>{rt.tag === 'GROUP CLASS' ? 'Log' : 'Start'}</span>
                                           ) : (
-                                            <span className="hidden sm:inline">Start</span>
+                                            <span className="hidden sm:inline">
+                                              {rt.tag === 'GROUP CLASS' ? 'Log' : 'Start'}
+                                            </span>
                                           )}
                                         </button>
                                       </div>
@@ -1100,7 +1140,7 @@ export function HomeView({
 
                           {/* Inline "+ Add another workout" picker when user tapped "+" on today/future day */}
                           {isAddingSlot && (
-                            <div className="flex items-center gap-1.5 pt-0.5">
+                            <div className="flex items-center gap-1.5 sm:gap-2 pt-0.5">
                               <select
                                 autoFocus
                                 value=""
@@ -1111,18 +1151,26 @@ export function HomeView({
                                   setAddingSlotForDay(null);
                                 }}
                                 aria-label={`Add second workout to ${WEEKDAY_FULL[dow]}`}
-                                className="flex-1 min-w-0 rounded-lg sm:rounded-xl border border-accent/55 bg-[#19160E] px-2 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-extrabold text-accent focus:outline-none cursor-pointer"
+                                className="flex-1 min-w-0 h-8 sm:h-10 rounded-lg sm:rounded-xl border border-accent/55 bg-[#121218] px-2 sm:px-3 text-xs sm:text-sm font-extrabold text-accent focus:outline-none cursor-pointer"
                               >
                                 {renderCategorizedOptions(`+ Pick workout to add to ${WEEKDAY_FULL[dow]}...`)}
                               </select>
                               <button
                                 type="button"
                                 onClick={() => setAddingSlotForDay(null)}
-                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-[#8E8E98] hover:text-white"
+                                className="flex h-8 w-8 sm:h-10 sm:w-9 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-white/15 bg-white/5 text-[#9A9AA6] hover:text-white"
                                 aria-label="Cancel adding workout"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
+                              {!isViewingFutureWeek && daySlots.some((s) => !s.sess) && (
+                                <div
+                                  className={`shrink-0 ${
+                                    isUpNextDay ? 'w-[70px] sm:w-[100px]' : 'w-8 sm:w-[100px]'
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                              )}
                             </div>
                           )}
 
