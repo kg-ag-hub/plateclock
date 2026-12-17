@@ -237,7 +237,8 @@ export interface AppSettings {
   gender?: GenderOption; // optional
   experienceLevel?: ExperienceLevel; // optional: starter | consistent | veteran
   accentTheme: AccentThemeId;
-  weeklySchedule?: WeeklyScheduleMap; // 0 = Sun .. 6 = Sat -> routineId (recurring weekly lineup)
+  weeklySchedule?: WeeklyScheduleMap; // 0 = Sun .. 6 = Sat -> routineId[] (recurring weekly Plan template)
+  weeklyScheduleOverrides?: Record<string, WeeklyScheduleMap>; // keyed by local Sunday YYYY-MM-DD — per-week schedule tweaks that do NOT modify the recurring Plan
   skippedWeek?: {
     weekKey: string; // local Sunday YYYY-MM-DD (auto-resets every Sunday 12:00 AM)
     days: number[]; // skipped weekday indices (0 = Sun .. 6 = Sat)

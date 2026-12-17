@@ -15,7 +15,8 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { getSessionActiveCalories } from '../data/catalog';
-import { resolveWeeklySchedule } from '../lib/weeklySchedule';
+import { getCurrentWeekKey } from '../lib/week';
+import { resolveWeekSchedule, resolveWeeklySchedule } from '../lib/weeklySchedule';
 import {
   getEffortLabel,
   getGroupClassById,
@@ -120,25 +121,31 @@ export function CalendarView({
 
   const calendarPlan = settings.calendarPlan ?? {};
 
-  // Index recurring weekly plan routines by weekday (0 = Sun .. 6 = Sat)
-  // Supports multiple workouts per weekday across all Plan Categories!
-  const routinesByWeekday = useMemo(() => {
-    const map = new Map<number, WorkoutRoutine[]>();
-    const byId = new Map(routines.map((r) => [r.id, r]));
-    const schedule = resolveWeeklySchedule(routines, settings.weeklySchedule);
-    for (let d = 0; d <= 6; d++) {
-      const rids = schedule[d] ?? [];
-      const list = rids
-        .map((id) => byId.get(id))
-        .filter((r): r is WorkoutRoutine => Boolean(r));
-      if (list.length > 0) {
-        map.set(d, list);
-      }
-    }
-    return map;
-  }, [routines, settings.weeklySchedule]);
+  const routinesById = useMemo(() => new Map(routines.map((r) => [r.id, r])), [routines]);
+  const basePlanSchedule = useMemo(
+    () => resolveWeeklySchedule(routines, settings.weeklySchedule),
+    [routines, settings.weeklySchedule]
+  );
 
-  const hasAnyWeeklySchedule = routinesByWeekday.size > 0;
+  // Resolves the scheduled routines for a specific calendar date:
+  // recurring Plan by default + any one-week overrides on that date's week!
+  const getWeeklyRoutinesForDate = (dateObj: Date): WorkoutRoutine[] => {
+    const wk = getCurrentWeekKey(dateObj);
+    const eff = resolveWeekSchedule(
+      basePlanSchedule,
+      routines,
+      settings.weeklyScheduleOverrides,
+      wk
+    );
+    return (eff[dateObj.getDay()] ?? [])
+      .map((id) => routinesById.get(id))
+      .filter((r): r is WorkoutRoutine => Boolean(r));
+  };
+
+  const hasAnyWeeklySchedule = useMemo(
+    () => Object.values(basePlanSchedule).some((ids) => ids.length > 0),
+    [basePlanSchedule]
+  );
 
   // Index completed sessions by local YYYY-MM-DD
   const sessionsByDate = useMemo(() => {
@@ -221,10 +228,11 @@ export function CalendarView({
 
   const selectedSessions = sessionsByDate.get(selectedDateKey) ?? [];
   const selectedScheduled = calendarPlan[selectedDateKey] ?? [];
-  const selectedWeekday = (() => {
+  const selectedDateObj = (() => {
     const [y, m, d] = selectedDateKey.split('-').map(Number);
-    return new Date(y, (m || 1) - 1, d || 1).getDay();
+    return new Date(y, (m || 1) - 1, d || 1);
   })();
+  const selectedWeekday = selectedDateObj.getDay();
   const selectedWeekdayName = [
     'Sunday',
     'Monday',
@@ -234,7 +242,7 @@ export function CalendarView({
     'Friday',
     'Saturday',
   ][selectedWeekday];
-  const selectedWeeklyRoutines = routinesByWeekday.get(selectedWeekday) ?? [];
+  const selectedWeeklyRoutines = getWeeklyRoutinesForDate(selectedDateObj);
 
   const handleAddScheduled = (e: React.FormEvent) => {
     e.preventDefault();
@@ -420,8 +428,8 @@ export function CalendarView({
 
               const daySessions = sessionsByDate.get(cell.dateKey) ?? [];
               const dayPlanned = calendarPlan[cell.dateKey] ?? [];
-              const cellDow = new Date(viewYear, viewMonth, cell.dayNum).getDay();
-              const weeklyPlanned = routinesByWeekday.get(cellDow) ?? [];
+              const cellDateObj = new Date(viewYear, viewMonth, cell.dayNum);
+              const weeklyPlanned = getWeeklyRoutinesForDate(cellDateObj);
               const hasLift = daySessions.some((s) => s.tag !== 'GROUP CLASS' && !s.groupClass);
               const hasClass = daySessions.some((s) => s.tag === 'GROUP CLASS' || Boolean(s.groupClass));
               const isUpcomingOrToday = cell.dateKey >= todayKey;

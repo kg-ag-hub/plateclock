@@ -13,6 +13,7 @@ import {
   LogIn,
   Play,
   Plus,
+  RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
@@ -34,10 +35,12 @@ import { getCurrentWeekKey, getStartOfCurrentWeekMs, isSameLocalDay } from '../l
 import {
   buildPlanCategories,
   cleanWorkoutTitle,
+  resolveWeekSchedule,
   resolveWeeklySchedule,
   WEEKDAY_FULL,
   WEEKDAY_LABELS,
   WEEKDAY_ORDER,
+  weekHasCustomOverrides,
 } from '../lib/weeklySchedule';
 import type { AppSettings, WorkoutPlanProfile, WorkoutRoutine, WorkoutSession } from '../types';
 import type { AuthMode } from './AuthModal';
@@ -55,8 +58,14 @@ interface HomeViewProps {
   canInstallNative: boolean;
   isInstalledApp: boolean;
   onInstallApp: () => Promise<boolean>;
-  onUpdateWeekdaySlot: (weekday: number, slotIdx: number, routineId: string | null) => void;
-  onAddWeekdayRoutine: (weekday: number, routineId: string) => void;
+  onUpdateWeekdaySlot: (
+    weekKey: string,
+    weekday: number,
+    slotIdx: number,
+    routineId: string | null
+  ) => void;
+  onAddWeekdayRoutine: (weekKey: string, weekday: number, routineId: string) => void;
+  onResetWeekOverrides: (weekKey: string) => void;
   onToggleSkipWeekday: (weekday: number) => void;
   onOpenAuth: (mode: AuthMode) => void;
   onOpenDisclosure: () => void;
@@ -91,6 +100,7 @@ export function HomeView({
   onInstallApp,
   onUpdateWeekdaySlot,
   onAddWeekdayRoutine,
+  onResetWeekOverrides,
   onToggleSkipWeekday,
   onOpenAuth,
   onOpenDisclosure,
@@ -160,13 +170,39 @@ export function HomeView({
     0
   ).getTime();
   const currentWeekStartMs = getStartOfCurrentWeekMs(nowDate);
-  const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-  const viewedWeekStartMs = currentWeekStartMs + weekOffset * WEEK_MS;
-  const viewedWeekEndMs = viewedWeekStartMs + WEEK_MS;
+  const currentWeekStartDate = new Date(currentWeekStartMs);
+  // DST-safe local calendar arithmetic for viewed Sunday..Saturday week
+  const viewedStartDate = new Date(
+    currentWeekStartDate.getFullYear(),
+    currentWeekStartDate.getMonth(),
+    currentWeekStartDate.getDate() + weekOffset * 7,
+    0,
+    0,
+    0,
+    0
+  );
+  const viewedWeekStartMs = viewedStartDate.getTime();
+  const viewedEndDate = new Date(
+    viewedStartDate.getFullYear(),
+    viewedStartDate.getMonth(),
+    viewedStartDate.getDate() + 6,
+    0,
+    0,
+    0,
+    0
+  );
+  const viewedWeekEndMs = new Date(
+    viewedStartDate.getFullYear(),
+    viewedStartDate.getMonth(),
+    viewedStartDate.getDate() + 7,
+    0,
+    0,
+    0,
+    0
+  ).getTime();
+  const viewedWeekKey = getCurrentWeekKey(viewedStartDate);
   const isViewingCurrentWeek = weekOffset === 0;
   const isViewingFutureWeek = weekOffset > 0;
-  const viewedStartDate = new Date(viewedWeekStartMs);
-  const viewedEndDate = new Date(viewedWeekStartMs + 6 * 24 * 60 * 60 * 1000);
   const viewedWeekRangeLabel = `${viewedStartDate.toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
@@ -190,7 +226,20 @@ export function HomeView({
     const ms = new Date(s.completedAt).getTime();
     return ms >= viewedWeekStartMs && ms < viewedWeekEndMs;
   });
-  const weeklySchedule = resolveWeeklySchedule(allRoutines, settings.weeklySchedule, routines);
+  // Recurring Plan template (`settings.weeklySchedule`) + any one-week overrides for `viewedWeekKey`
+  const basePlanSchedule = resolveWeeklySchedule(allRoutines, settings.weeklySchedule, routines);
+  const weeklySchedule = resolveWeekSchedule(
+    basePlanSchedule,
+    allRoutines,
+    settings.weeklyScheduleOverrides,
+    viewedWeekKey
+  );
+  const hasWeekOverrides = weekHasCustomOverrides(
+    basePlanSchedule,
+    allRoutines,
+    settings.weeklyScheduleOverrides,
+    viewedWeekKey
+  );
   const totalScheduledWorkouts = WEEKDAY_ORDER.reduce<number>((sum, d) => sum + (weeklySchedule[d]?.length ?? 0), 0);
   const goalDays = Math.max(1, totalScheduledWorkouts || settings.weeklyGoalDays || allRoutines.length || 4);
   const weekCalories = weekSessions.reduce(
@@ -277,7 +326,6 @@ export function HomeView({
   }
 
   // Skipped weekdays scoped strictly to the viewed week key (so skipping a day this week never bleeds into next week!)
-  const viewedWeekKey = getCurrentWeekKey(viewedStartDate);
   const skippedDaysSet = new Set<number>(
     settings.skippedWeek?.weekKey === viewedWeekKey ? settings.skippedWeek.days : []
   );
@@ -619,13 +667,17 @@ export function HomeView({
                       {weekOffset < 0
                         ? 'Past week locked to history'
                         : weekOffset > 0
-                        ? 'Upcoming recurring lineup'
-                        : 'Tap future day to skip • + adds 2nd workout'}
+                        ? hasWeekOverrides
+                          ? 'Custom tweaks for this week • Recurring Plan unchanged'
+                          : 'Recurring Plan • Edits here only change this week'
+                        : hasWeekOverrides
+                        ? 'Custom tweaks for this week • Recurring Plan unchanged'
+                        : 'Edits apply to this week only • Plan recurs weekly'}
                     </p>
                   </div>
 
-                  {/* Week Navigator (< Dec 13 – Dec 19 >) + Log Class */}
-                  <div className="flex items-center gap-1.5">
+                  {/* Week Navigator (< Dec 13 – Dec 19 >) + Reset Week + Log Class */}
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <div className="inline-flex items-center gap-0.5 rounded-lg sm:rounded-xl border border-white/10 bg-[#0B0B10] p-0.5">
                       <button
                         type="button"
@@ -664,6 +716,21 @@ export function HomeView({
                       </button>
                     </div>
 
+                    {weekOffset >= 0 && hasWeekOverrides && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingSlotForDay(null);
+                          onResetWeekOverrides(viewedWeekKey);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg sm:rounded-xl border border-white/15 bg-white/5 px-2 py-1.5 text-[10px] font-black uppercase tracking-wider text-[#A1A1AA] hover:border-accent/50 hover:text-accent active:scale-95 transition-colors"
+                        title="Reset this week back to your recurring Plan"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Reset</span>
+                      </button>
+                    )}
+
                     {weekOffset !== 0 && (
                       <button
                         type="button"
@@ -694,17 +761,17 @@ export function HomeView({
                 {/* 7 Hard-Coded Calendar Days: Sunday -> Saturday (Past/Completed days locked to history!) */}
                 <div className="divide-y divide-white/6 rounded-xl sm:rounded-2xl border border-white/8 bg-[#0B0B10] overflow-hidden">
                   {WEEKDAY_ORDER.map((dow) => {
-                    // Actual calendar date for this weekday in the viewed Sun..Sat week
-                    const dayDate = new Date(viewedWeekStartMs + dow * 24 * 60 * 60 * 1000);
-                    const dayStartMs = new Date(
-                      dayDate.getFullYear(),
-                      dayDate.getMonth(),
-                      dayDate.getDate(),
+                    // Actual calendar date for this weekday in the viewed Sun..Sat week (DST-safe)
+                    const dayDate = new Date(
+                      viewedStartDate.getFullYear(),
+                      viewedStartDate.getMonth(),
+                      viewedStartDate.getDate() + dow,
                       0,
                       0,
                       0,
                       0
-                    ).getTime();
+                    );
+                    const dayStartMs = dayDate.getTime();
                     const isToday = dayStartMs === startOfTodayMs;
                     const isPastDay = dayStartMs < startOfTodayMs;
 
@@ -992,7 +1059,7 @@ export function HomeView({
                                 value=""
                                 onChange={(e) => {
                                   if (e.target.value) {
-                                    onUpdateWeekdaySlot(dow, 0, e.target.value);
+                                    onUpdateWeekdaySlot(viewedWeekKey, dow, 0, e.target.value);
                                   }
                                 }}
                                 aria-label={`Assign workout to ${WEEKDAY_FULL[dow]}`}
@@ -1035,7 +1102,12 @@ export function HomeView({
                                     <select
                                       value={rt.id}
                                       onChange={(e) =>
-                                        onUpdateWeekdaySlot(dow, slotIdx, e.target.value || null)
+                                        onUpdateWeekdaySlot(
+                                          viewedWeekKey,
+                                          dow,
+                                          slotIdx,
+                                          e.target.value || null
+                                        )
                                       }
                                       aria-label={`Workout ${slotIdx + 1} assigned to ${WEEKDAY_FULL[dow]}`}
                                       className={`flex-1 min-w-0 h-8 sm:h-10 rounded-lg sm:rounded-xl border px-2 sm:px-3 text-xs sm:text-sm font-extrabold focus:border-accent focus:outline-none cursor-pointer transition-colors ${
@@ -1085,7 +1157,9 @@ export function HomeView({
                                     ) : (
                                       <button
                                         type="button"
-                                        onClick={() => onUpdateWeekdaySlot(dow, slotIdx, null)}
+                                        onClick={() =>
+                                          onUpdateWeekdaySlot(viewedWeekKey, dow, slotIdx, null)
+                                        }
                                         className="flex h-8 w-8 sm:h-10 sm:w-9 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-white/15 bg-white/5 text-[#9A9AA6] hover:border-rose-500/50 hover:bg-rose-500/15 hover:text-rose-300 active:scale-95 transition-colors"
                                         title={`Remove ${cleanWorkoutTitle(rt.name)} from ${WEEKDAY_FULL[dow]}`}
                                         aria-label={`Remove ${cleanWorkoutTitle(rt.name)} from ${WEEKDAY_FULL[dow]}`}
@@ -1146,7 +1220,7 @@ export function HomeView({
                                 value=""
                                 onChange={(e) => {
                                   if (e.target.value) {
-                                    onAddWeekdayRoutine(dow, e.target.value);
+                                    onAddWeekdayRoutine(viewedWeekKey, dow, e.target.value);
                                   }
                                   setAddingSlotForDay(null);
                                 }}

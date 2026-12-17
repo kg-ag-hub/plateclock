@@ -80,8 +80,11 @@ import {
 import { getCurrentWeekKey } from './lib/week';
 import {
   addRoutineToWeekday,
+  applyWeekDayOverride,
   buildPlanCategories,
+  clearWeekOverrides,
   getWeekdaysForRoutine,
+  resolveWeekSchedule,
   resolveWeeklySchedule,
   setWeekdaysForRoutine,
   toggleRoutineOnWeekday,
@@ -1445,23 +1448,73 @@ export function App() {
     });
   };
 
+  // Weekly Schedule edits ONLY override that specific calendar week (`weekKey`) —
+  // the recurring Plan (`settings.weeklySchedule`) stays untouched for all future weeks!
   const handleUpdateWeekdaySlot = (
+    weekKey: string,
     weekday: number,
     slotIdx: number,
     routineId: string | null
   ) => {
-    const nextSchedule = updateWeekdaySlot(
-      resolvedWeeklySchedule,
-      weekday,
-      slotIdx,
-      routineId
-    );
-    commitWeeklySchedule(nextSchedule);
+    setSettings((prev) => {
+      const effectiveWeek = resolveWeekSchedule(
+        resolvedWeeklySchedule,
+        allSavedRoutines,
+        prev.weeklyScheduleOverrides,
+        weekKey
+      );
+      const updatedWeek = updateWeekdaySlot(effectiveWeek, weekday, slotIdx, routineId);
+      const nextDayIds = updatedWeek[weekday] ?? [];
+      const nextOverrides = applyWeekDayOverride(
+        resolvedWeeklySchedule,
+        prev.weeklyScheduleOverrides,
+        weekKey,
+        weekday,
+        nextDayIds
+      );
+      const cleanedSkipped =
+        prev.skippedWeek?.weekKey === weekKey && nextDayIds.length === 0
+          ? {
+              weekKey,
+              days: prev.skippedWeek.days.filter((d) => d !== weekday),
+            }
+          : prev.skippedWeek;
+      return {
+        ...prev,
+        weeklyScheduleOverrides: nextOverrides,
+        skippedWeek: cleanedSkipped,
+      };
+    });
   };
 
-  const handleAddWeekdayRoutine = (weekday: number, routineId: string) => {
-    const nextSchedule = addRoutineToWeekday(resolvedWeeklySchedule, weekday, routineId);
-    commitWeeklySchedule(nextSchedule);
+  const handleAddWeekdayRoutine = (weekKey: string, weekday: number, routineId: string) => {
+    setSettings((prev) => {
+      const effectiveWeek = resolveWeekSchedule(
+        resolvedWeeklySchedule,
+        allSavedRoutines,
+        prev.weeklyScheduleOverrides,
+        weekKey
+      );
+      const updatedWeek = addRoutineToWeekday(effectiveWeek, weekday, routineId);
+      const nextOverrides = applyWeekDayOverride(
+        resolvedWeeklySchedule,
+        prev.weeklyScheduleOverrides,
+        weekKey,
+        weekday,
+        updatedWeek[weekday] ?? []
+      );
+      return {
+        ...prev,
+        weeklyScheduleOverrides: nextOverrides,
+      };
+    });
+  };
+
+  const handleResetWeekOverrides = (weekKey: string) => {
+    setSettings((prev) => ({
+      ...prev,
+      weeklyScheduleOverrides: clearWeekOverrides(prev.weeklyScheduleOverrides, weekKey),
+    }));
   };
 
   const handleToggleRoutineWeekday = (routineId: string, weekday: number) => {
@@ -1987,6 +2040,7 @@ export function App() {
                 onInstallApp={handleInstallApp}
                 onUpdateWeekdaySlot={handleUpdateWeekdaySlot}
                 onAddWeekdayRoutine={handleAddWeekdayRoutine}
+                onResetWeekOverrides={handleResetWeekOverrides}
                 onToggleSkipWeekday={handleToggleSkipWeekday}
                 onOpenAuth={(mode) => openAuthModal(mode)}
                 onOpenDisclosure={() => setDisclosureOpen(true)}

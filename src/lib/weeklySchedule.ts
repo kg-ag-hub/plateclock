@@ -215,3 +215,106 @@ export function setWeekdaysForRoutine(
   }
   return next;
 }
+
+function sameSlotList(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Resolves the effective schedule for a specific calendar week (`weekKey`, Sunday YYYY-MM-DD)
+ * by layering any one-off overrides for that week on top of the recurring `basePlanSchedule`.
+ * Future weeks without overrides automatically recur the `basePlanSchedule`.
+ */
+export function resolveWeekSchedule(
+  basePlanSchedule: ResolvedWeeklySchedule,
+  allRoutines: WorkoutRoutine[],
+  overrides?: Record<string, WeeklyScheduleMap>,
+  weekKey?: string
+): ResolvedWeeklySchedule {
+  const result: ResolvedWeeklySchedule = {
+    0: [...(basePlanSchedule[0] ?? [])],
+    1: [...(basePlanSchedule[1] ?? [])],
+    2: [...(basePlanSchedule[2] ?? [])],
+    3: [...(basePlanSchedule[3] ?? [])],
+    4: [...(basePlanSchedule[4] ?? [])],
+    5: [...(basePlanSchedule[5] ?? [])],
+    6: [...(basePlanSchedule[6] ?? [])],
+  };
+
+  if (!weekKey || !overrides) return result;
+  const weekOverride = overrides[weekKey];
+  if (!weekOverride || typeof weekOverride !== 'object') return result;
+
+  const validIds = new Set(allRoutines.map((r) => r.id));
+  for (const d of WEEKDAY_ORDER) {
+    if (!Object.prototype.hasOwnProperty.call(weekOverride, d)) continue;
+    const raw = weekOverride[d];
+    const list = Array.isArray(raw) ? raw : typeof raw === 'string' && raw ? [raw] : [];
+    const deduped: string[] = [];
+    for (const rid of list) {
+      if (rid && validIds.has(rid) && !deduped.includes(rid)) {
+        deduped.push(rid);
+      }
+    }
+    result[d] = deduped;
+  }
+
+  return result;
+}
+
+/**
+ * Saves a per-week override for a single weekday without mutating the recurring Plan.
+ * Automatically removes the override entry if `nextDayIds` matches the recurring Plan again.
+ */
+export function applyWeekDayOverride(
+  basePlanSchedule: ResolvedWeeklySchedule,
+  currentOverrides: Record<string, WeeklyScheduleMap> | undefined,
+  weekKey: string,
+  weekday: number,
+  nextDayIds: string[]
+): Record<string, WeeklyScheduleMap> {
+  const nextAll: Record<string, WeeklyScheduleMap> = { ...(currentOverrides ?? {}) };
+  const nextWeek: WeeklyScheduleMap = { ...(nextAll[weekKey] ?? {}) };
+  const baseIds = basePlanSchedule[weekday] ?? [];
+
+  if (sameSlotList(nextDayIds, baseIds)) {
+    delete nextWeek[weekday];
+  } else {
+    nextWeek[weekday] = [...nextDayIds];
+  }
+
+  if (Object.keys(nextWeek).length === 0) {
+    delete nextAll[weekKey];
+  } else {
+    nextAll[weekKey] = nextWeek;
+  }
+
+  return nextAll;
+}
+
+/** True when `weekKey` has at least one weekday overridden away from the recurring Plan. */
+export function weekHasCustomOverrides(
+  basePlanSchedule: ResolvedWeeklySchedule,
+  allRoutines: WorkoutRoutine[],
+  overrides: Record<string, WeeklyScheduleMap> | undefined,
+  weekKey: string
+): boolean {
+  if (!overrides || !overrides[weekKey]) return false;
+  const resolved = resolveWeekSchedule(basePlanSchedule, allRoutines, overrides, weekKey);
+  return WEEKDAY_ORDER.some((d) => !sameSlotList(resolved[d] ?? [], basePlanSchedule[d] ?? []));
+}
+
+/** Clears all one-week overrides for `weekKey` so that week snaps back to the recurring Plan. */
+export function clearWeekOverrides(
+  currentOverrides: Record<string, WeeklyScheduleMap> | undefined,
+  weekKey: string
+): Record<string, WeeklyScheduleMap> {
+  if (!currentOverrides || !currentOverrides[weekKey]) return currentOverrides ?? {};
+  const next = { ...currentOverrides };
+  delete next[weekKey];
+  return next;
+}
