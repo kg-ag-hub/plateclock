@@ -171,6 +171,8 @@ export function App() {
   const skipNextCloudPushRef = useRef<boolean>(false);
   const isHydratingCloudRef = useRef<boolean>(false);
   const pendingCloudRetryRef = useRef<boolean>(false);
+  const lastCloudUpdatedAtRef = useRef<string | null>(null);
+  const lastForegroundPullMsRef = useRef<number>(0);
   const [installPromptEvent, setInstallPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalledApp, setIsInstalledApp] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -302,6 +304,69 @@ export function App() {
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => saveActiveWorkout(activeWorkout), [activeWorkout]);
 
+  // Shared helper to apply freshly pulled cloud state cleanly (cloud wins on matching session IDs!)
+  const applyCloudSnapshot = (
+    cloud: Awaited<ReturnType<typeof pullCloudState>>,
+    authedUser: CloudUser
+  ) => {
+    skipNextCloudPushRef.current = true;
+    if (cloud.updatedAt) {
+      lastCloudUpdatedAtRef.current = cloud.updatedAt;
+    }
+    if (Array.isArray(cloud.routines) && cloud.routines.length > 0) {
+      setRoutines(cloud.routines);
+    }
+    if (Array.isArray(cloud.customExercises)) {
+      setCustomExercises(cloud.customExercises);
+    }
+    if (cloud.settings) {
+      setSettings((prev) => ({
+        ...prev,
+        ...cloud.settings,
+        email: authedUser.email,
+        userId: authedUser.username || prev.userId,
+        geminiApiKey: prev.geminiApiKey, // always keep local device API key
+        setupCompleted: true,
+        setupVersion: 3,
+      }));
+      setCreatePlanModalOpen(false);
+    }
+    // Merge local & cloud sessions (cloud wins on same ID so cross-device edits/fixes apply cleanly,
+    // while offline-only local sessions are still preserved!)
+    const cloudClearedMs = cloud.settings?.historyClearedAt
+      ? new Date(cloud.settings.historyClearedAt).getTime()
+      : 0;
+    if (cloudClearedMs > 0) {
+      clearSessionsAndVault();
+    }
+    const staleDemoCloudIds = (cloud.sessions ?? [])
+      .filter((s) => s.id.startsWith('demo-'))
+      .map((s) => s.id);
+    if (staleDemoCloudIds.length > 0) {
+      pendingDeletedSessionIdsRef.current.push(...staleDemoCloudIds);
+    }
+    setSessions((prev) => {
+      const byId = new Map<string, WorkoutSession>();
+      for (const s of prev) {
+        if (s.id.startsWith('demo-')) continue;
+        if (!cloudClearedMs || new Date(s.completedAt).getTime() >= cloudClearedMs) {
+          byId.set(s.id, s);
+        }
+      }
+      for (const s of cloud.sessions ?? []) {
+        if (s.id.startsWith('demo-')) continue;
+        if (!cloudClearedMs || new Date(s.completedAt).getTime() >= cloudClearedMs) {
+          byId.set(s.id, s);
+        }
+      }
+      const merged = Array.from(byId.values()).sort(
+        (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
+      );
+      if (merged.length > 0) saveSessions(merged);
+      return merged;
+    });
+  };
+
   // Hydrate cloud auth session on boot and pull synced state if logged in
   const hydrateFromCloud = async (authedUser: CloudUser) => {
     isHydratingCloudRef.current = true;
@@ -309,58 +374,7 @@ export function App() {
     try {
       const cloud = await pullCloudState();
       if (cloud.hasCloudData) {
-        skipNextCloudPushRef.current = true;
-        if (Array.isArray(cloud.routines) && cloud.routines.length > 0) {
-          setRoutines(cloud.routines);
-        }
-        if (Array.isArray(cloud.customExercises)) {
-          setCustomExercises(cloud.customExercises);
-        }
-        if (cloud.settings) {
-          setSettings((prev) => ({
-            ...prev,
-            ...cloud.settings,
-            email: authedUser.email,
-            userId: authedUser.username || prev.userId,
-            geminiApiKey: prev.geminiApiKey, // always keep local device API key
-            setupCompleted: true,
-            setupVersion: 3,
-          }));
-          setCreatePlanModalOpen(false);
-        }
-        // Merge cloud & local sessions (respecting any cross-device historyClearedAt XP reset & filtering out preview demo logs!)
-        const cloudClearedMs = cloud.settings?.historyClearedAt
-          ? new Date(cloud.settings.historyClearedAt).getTime()
-          : 0;
-        if (cloudClearedMs > 0) {
-          clearSessionsAndVault();
-        }
-        const staleDemoCloudIds = (cloud.sessions ?? [])
-          .filter((s) => s.id.startsWith('demo-'))
-          .map((s) => s.id);
-        if (staleDemoCloudIds.length > 0) {
-          pendingDeletedSessionIdsRef.current.push(...staleDemoCloudIds);
-        }
-        setSessions((prev) => {
-          const byId = new Map<string, WorkoutSession>();
-          for (const s of cloud.sessions ?? []) {
-            if (s.id.startsWith('demo-')) continue;
-            if (!cloudClearedMs || new Date(s.completedAt).getTime() >= cloudClearedMs) {
-              byId.set(s.id, s);
-            }
-          }
-          for (const s of prev) {
-            if (s.id.startsWith('demo-')) continue;
-            if (!cloudClearedMs || new Date(s.completedAt).getTime() >= cloudClearedMs) {
-              byId.set(s.id, s);
-            }
-          }
-          const merged = Array.from(byId.values()).sort(
-            (a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime()
-          );
-          if (merged.length > 0) saveSessions(merged);
-          return merged;
-        });
+        applyCloudSnapshot(cloud, authedUser);
         setCloudUser(authedUser);
         setCloudSyncStatus('synced');
       } else {
@@ -372,12 +386,13 @@ export function App() {
           userId: authedUser.username || settings.userId,
         };
         setSettings(nextSettings);
-        await pushCloudState({
+        const pushed = await pushCloudState({
           settings: nextSettings,
           routines,
           customExercises,
           sessions,
         });
+        lastCloudUpdatedAtRef.current = pushed.updatedAt;
         setCloudUser(authedUser);
         setCloudSyncStatus('synced');
       }
@@ -422,7 +437,8 @@ export function App() {
         sessions: sessions.filter((s) => !s.id.startsWith('demo-')),
         deletedSessionIds: deletedIds.length > 0 ? deletedIds : undefined,
       })
-        .then(() => {
+        .then((res) => {
+          lastCloudUpdatedAtRef.current = res.updatedAt;
           pendingCloudRetryRef.current = false;
           setCloudSyncStatus('synced');
         })
@@ -434,34 +450,65 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [cloudUser, routines, sessions, customExercises, settings]);
 
-  // Auto-retry cloud sync the moment device comes back online or foregrounds after a gym Wi-Fi drop
+  // Auto-retry failed pushes AND auto-pull fresher cloud edits whenever user switches back to an idle tab or phone PWA!
   useEffect(() => {
     if (!cloudUser) return;
-    const retryIfNeeded = () => {
-      if (!pendingCloudRetryRef.current || isHydratingCloudRef.current) return;
-      setCloudSyncStatus('syncing');
-      void pushCloudState({
-        settings: { ...settings, activePlanId, savedPlans },
-        routines,
-        customExercises,
-        sessions: sessions.filter((s) => !s.id.startsWith('demo-')),
-      })
-        .then(() => {
-          pendingCloudRetryRef.current = false;
-          setCloudSyncStatus('synced');
+    const syncOnForeground = () => {
+      if (isHydratingCloudRef.current) return;
+      if (pendingCloudRetryRef.current) {
+        setCloudSyncStatus('syncing');
+        void pushCloudState({
+          settings: { ...settings, activePlanId, savedPlans },
+          routines,
+          customExercises,
+          sessions: sessions.filter((s) => !s.id.startsWith('demo-')),
+        })
+          .then((res) => {
+            lastCloudUpdatedAtRef.current = res.updatedAt;
+            pendingCloudRetryRef.current = false;
+            setCloudSyncStatus('synced');
+          })
+          .catch(() => {
+            pendingCloudRetryRef.current = true;
+            setCloudSyncStatus('error');
+          });
+        return;
+      }
+
+      // Throttle foreground pull checks to at most once every 10 seconds
+      const nowMs = Date.now();
+      if (nowMs - lastForegroundPullMsRef.current < 10000) return;
+      lastForegroundPullMsRef.current = nowMs;
+
+      void pullCloudState()
+        .then((cloud) => {
+          if (
+            cloud.hasCloudData &&
+            cloud.updatedAt &&
+            cloud.updatedAt !== lastCloudUpdatedAtRef.current
+          ) {
+            isHydratingCloudRef.current = true;
+            try {
+              applyCloudSnapshot(cloud, cloudUser);
+              setCloudSyncStatus('synced');
+            } finally {
+              isHydratingCloudRef.current = false;
+            }
+          }
         })
         .catch(() => {
-          pendingCloudRetryRef.current = true;
-          setCloudSyncStatus('error');
+          // Silent — offline or transient network blip; keep local state intact
         });
     };
     const onVisible = () => {
-      if (document.visibilityState === 'visible') retryIfNeeded();
+      if (document.visibilityState === 'visible') syncOnForeground();
     };
-    window.addEventListener('online', retryIfNeeded);
+    window.addEventListener('online', syncOnForeground);
+    window.addEventListener('focus', syncOnForeground);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      window.removeEventListener('online', retryIfNeeded);
+      window.removeEventListener('online', syncOnForeground);
+      window.removeEventListener('focus', syncOnForeground);
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [cloudUser, settings, activePlanId, savedPlans, routines, customExercises, sessions]);
@@ -1030,7 +1077,8 @@ export function App() {
         customExercises,
         sessions: nextSessions.filter((s) => !s.id.startsWith('demo-')),
       })
-        .then(() => {
+        .then((res) => {
+          lastCloudUpdatedAtRef.current = res.updatedAt;
           pendingCloudRetryRef.current = false;
           setCloudSyncStatus('synced');
         })
@@ -1339,7 +1387,8 @@ export function App() {
       customExercises,
       sessions,
     })
-      .then(() => {
+      .then((res) => {
+        lastCloudUpdatedAtRef.current = res.updatedAt;
         pendingCloudRetryRef.current = false;
         setCloudSyncStatus('synced');
       })
@@ -1689,7 +1738,8 @@ export function App() {
         customExercises,
         sessions: updatedSessions,
       })
-        .then(() => {
+        .then((res) => {
+          lastCloudUpdatedAtRef.current = res.updatedAt;
           pendingCloudRetryRef.current = false;
           setCloudSyncStatus('synced');
         })
@@ -1746,7 +1796,8 @@ export function App() {
         sessions: [],
         clearAllSessions: true,
       })
-        .then(() => {
+        .then((res) => {
+          lastCloudUpdatedAtRef.current = res.updatedAt;
           pendingCloudRetryRef.current = false;
           setCloudSyncStatus('synced');
         })

@@ -199,6 +199,7 @@ export async function onRequestPut(context: { request: Request; env: Env }): Pro
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id, user_id) DO UPDATE SET
             routine_name = excluded.routine_name,
+            completed_at = excluded.completed_at,
             total_volume = excluded.total_volume,
             total_sets = excluded.total_sets,
             total_reps = excluded.total_reps,
