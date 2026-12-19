@@ -6,6 +6,7 @@ import {
   Dumbbell,
   Flame,
   History,
+  Pencil,
   Play,
   Sparkles,
   Trash2,
@@ -25,6 +26,7 @@ interface HistoryViewProps {
   settings: AppSettings;
   embedded?: boolean;
   onDeleteSession: (sessionId: string) => void;
+  onUpdateSessionDuration?: (sessionId: string, durationMinutes: number) => void;
   onStartSessionTab: () => void;
   onOpenCalendarTab: () => void;
 }
@@ -44,12 +46,15 @@ export function HistoryView({
   settings,
   embedded = false,
   onDeleteSession,
+  onUpdateSessionDuration,
   onStartSessionTab,
   onOpenCalendarTab,
 }: HistoryViewProps) {
   const [filter, setFilter] = useState<HistoryFilter>('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingDurationId, setEditingDurationId] = useState<string | null>(null);
+  const [durationDraftMins, setDurationDraftMins] = useState<string>('');
 
   const unit = settings.unit;
   const effBw = settings.bodyWeight > 0 ? settings.bodyWeight : 185;
@@ -554,47 +559,115 @@ export function HistoryView({
                       </div>
                     )}
 
-                    {/* Safe 2-Tap Delete */}
-                    <div className="pt-2 border-t border-white/8 flex items-center justify-between gap-2">
-                      <span className="font-mono-num text-[10px] text-[#6E6E78]">
-                        Started{' '}
-                        {new Date(s.startedAt).toLocaleTimeString([], {
-                          hour: 'numeric',
-                          minute: '2-digit',
-                        })}{' '}
-                        → Finished {timeStr}
-                      </span>
-                      {confirmDeleteId === s.id ? (
-                        <div className="flex items-center gap-1.5">
+                    {/* Edit Duration (recalculates active kcal) + Safe 2-Tap Delete */}
+                    <div className="pt-2 border-t border-white/8 flex flex-wrap items-center justify-between gap-2">
+                      {editingDurationId === s.id && onUpdateSessionDuration ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const mins = Number(durationDraftMins);
+                            if (Number.isFinite(mins) && mins >= 1) {
+                              onUpdateSessionDuration(s.id, mins);
+                            }
+                            setEditingDurationId(null);
+                          }}
+                          className="flex flex-wrap items-center gap-1.5"
+                        >
+                          <label className="text-[10px] font-black uppercase tracking-wider text-accent">
+                            Fix Duration:
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={360}
+                            value={durationDraftMins}
+                            onChange={(e) => setDurationDraftMins(e.target.value)}
+                            className="w-16 rounded-lg border border-accent/50 bg-[#0B0B10] px-2 py-1 font-mono-num text-xs font-black text-white focus:outline-none"
+                            aria-label="Workout duration in minutes"
+                            autoFocus
+                          />
+                          <span className="text-[11px] font-bold text-[#8E8E98]">min</span>
+                          <button
+                            type="submit"
+                            className="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-black uppercase text-accent-ink"
+                          >
+                            Save
+                          </button>
                           <button
                             type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                            onClick={() => setEditingDurationId(null)}
+                            className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white"
                           >
                             Cancel
                           </button>
+                        </form>
+                      ) : (
+                        <span className="font-mono-num text-[10px] text-[#6E6E78]">
+                          Started{' '}
+                          {new Date(s.startedAt).toLocaleTimeString([], {
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}{' '}
+                          → Finished {timeStr}
+                        </span>
+                      )}
+
+                      <div className="flex items-center gap-1.5">
+                        {onUpdateSessionDuration &&
+                          editingDurationId !== s.id &&
+                          confirmDeleteId !== s.id && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                setEditingDurationId(s.id);
+                                setDurationDraftMins(
+                                  String(Math.max(1, Math.round((s.durationSeconds || 60) / 60)))
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold text-white/85 hover:border-accent/50 hover:text-accent"
+                              title="Fix workout duration & recalculate active calories"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Edit Time
+                            </button>
+                          )}
+
+                        {confirmDeleteId === s.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                setExpandedId(null);
+                                onDeleteSession(s.id);
+                              }}
+                              className="rounded-lg bg-[#FF2A3C] px-3 py-1.5 text-[11px] font-black uppercase text-white"
+                            >
+                              Confirm Delete
+                            </button>
+                          </div>
+                        ) : (
                           <button
                             type="button"
                             onClick={() => {
-                              setConfirmDeleteId(null);
-                              setExpandedId(null);
-                              onDeleteSession(s.id);
+                              setEditingDurationId(null);
+                              setConfirmDeleteId(s.id);
                             }}
-                            className="rounded-lg bg-[#FF2A3C] px-3 py-1.5 text-[11px] font-black uppercase text-white"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF2A3C]/12 px-3 py-1.5 text-[11px] font-bold text-[#FF6B6B] hover:bg-[#FF2A3C]/20"
                           >
-                            Confirm Delete
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete
                           </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(s.id)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF2A3C]/12 px-3 py-1.5 text-[11px] font-bold text-[#FF6B6B] hover:bg-[#FF2A3C]/20"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Delete
-                        </button>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}

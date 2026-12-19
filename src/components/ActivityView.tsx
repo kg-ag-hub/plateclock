@@ -20,6 +20,7 @@ interface ActivityViewProps {
   onStartWorkoutTab: () => void;
   onLogGroupClassSession: (session: WorkoutSession, completedScheduledId?: string) => void;
   onDeleteSession: (sessionId: string) => void;
+  onUpdateSessionDuration: (sessionId: string, durationMinutes: number) => void;
   onUpdateCalendarPlan: (nextPlan: Record<string, ScheduledCalendarItem[]>) => void;
   onOpenSettings: () => void;
 }
@@ -33,6 +34,7 @@ export function ActivityView({
   onStartWorkoutTab,
   onLogGroupClassSession,
   onDeleteSession,
+  onUpdateSessionDuration,
   onUpdateCalendarPlan,
   onOpenSettings,
 }: ActivityViewProps) {
@@ -82,6 +84,7 @@ export function ActivityView({
           settings={settings}
           embedded
           onDeleteSession={onDeleteSession}
+          onUpdateSessionDuration={onUpdateSessionDuration}
           onStartSessionTab={onStartWorkoutTab}
           onOpenCalendarTab={() => setSubTab('CALENDAR')}
         />

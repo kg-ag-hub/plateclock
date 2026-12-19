@@ -1282,6 +1282,54 @@ export function App() {
     setSessions((prev) => prev.filter((s) => s.id !== id));
   };
 
+  const handleUpdateSessionDuration = (id: string, durationMinutes: number) => {
+    const clampedMins = Math.max(1, Math.min(360, Math.round(durationMinutes)));
+    const nextDurationSec = clampedMins * 60;
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== id) return s;
+        const startMs = new Date(s.startedAt).getTime();
+        const nextCompletedAt = Number.isFinite(startMs)
+          ? new Date(startMs + nextDurationSec * 1000).toISOString()
+          : s.completedAt;
+        const cardioMinutes = s.exercises.reduce(
+          (sum, ex) =>
+            ex.trackingMode === 'distance_time'
+              ? sum + ex.sets.filter((st) => st.completed).reduce((m, st) => m + st.reps, 0)
+              : sum,
+          0
+        );
+        const recalculatedCalories = s.groupClass?.customCalories
+          ? s.groupClass.customCalories
+          : estimateSessionCalories({
+              durationSeconds: nextDurationSec,
+              tag: s.tag,
+              totalVolume: s.totalVolume,
+              totalSets: s.totalSets,
+              bodyWeight: settings.bodyWeight,
+              unit: settings.unit,
+              gender: settings.gender,
+              cardioMinutes,
+              exercises: s.exercises,
+            });
+        return {
+          ...s,
+          durationSeconds: nextDurationSec,
+          completedAt: nextCompletedAt,
+          estimatedCalories: recalculatedCalories,
+          caloriesModel: 'net_v2',
+          groupClass: s.groupClass
+            ? {
+                ...s.groupClass,
+                durationMinutes: clampedMins,
+                trainingLoad: clampedMins * s.groupClass.effortScore,
+              }
+            : undefined,
+        };
+      })
+    );
+  };
+
   const handleManualSyncNow = () => {
     if (!cloudUser) return;
     setCloudSyncStatus('syncing');
@@ -2165,6 +2213,7 @@ export function App() {
               onStartWorkoutTab={() => setTab('WORKOUT')}
               onLogGroupClassSession={handleLogGroupClassSession}
               onDeleteSession={handleDeleteSession}
+              onUpdateSessionDuration={handleUpdateSessionDuration}
               onUpdateCalendarPlan={(nextPlan) =>
                 setSettings((prev) => ({ ...prev, calendarPlan: nextPlan }))
               }
