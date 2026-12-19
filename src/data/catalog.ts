@@ -1475,15 +1475,34 @@ export function estimateSessionCalories(params: {
   const completedSets =
     params.totalSets ??
     loggedExercises.reduce((sum, ex) => sum + ex.sets.filter((s) => s.completed).length, 0);
-  if (params.tag !== 'RUN / CARDIO' && params.tag !== 'GROUP CLASS' && completedSets > 0) {
-    const setsPerHour = completedSets / Math.max(0.15, hours);
+
+  // Guard 1: If nothing was actually logged (0 sets & 0 cardio distance/time) on a non-class workout,
+  // sitting with the timer running burns 0 active calories!
+  if (
+    params.tag !== 'GROUP CLASS' &&
+    completedSets === 0 &&
+    cardioDistRaw === 0 &&
+    (params.cardioMinutes ?? 0) === 0
+  ) {
+    return 0;
+  }
+
+  // Guard 2: Cap calorie-burning active duration to realistic work performed so a forgotten timer
+  // or long idle break NEVER inflates active calories (max ~3.5 min per completed lifting set).
+  let effectiveHours = hours;
+  if (params.tag === 'RUN / CARDIO' && (params.cardioMinutes ?? 0) > 0) {
+    effectiveHours = Math.min(hours, Math.max(1, params.cardioMinutes ?? 0) / 60);
+  } else if (params.tag !== 'RUN / CARDIO' && params.tag !== 'GROUP CLASS' && completedSets > 0) {
+    const maxRealisticSeconds = Math.max(600, completedSets * 210); // 3.5 min/set ceiling
+    effectiveHours = Math.min(hours, maxRealisticSeconds / 3600);
+    const setsPerHour = completedSets / Math.max(0.15, effectiveHours);
     const densityDelta = Math.max(-0.55, Math.min(0.55, (setsPerHour - 18) * 0.035));
     grossMet += densityDelta;
   }
 
   // Subtract 1.0 MET resting baseline so we ONLY count extra active calories from the workout!
   const netMet = Math.max(1.5, grossMet - 1.0);
-  const liftingActiveKcal = netMet * kg * hours * sexFactor;
+  const liftingActiveKcal = netMet * kg * effectiveHours * sexFactor;
 
   // If mixed workout also included logged cardio distance, add net cardio distance burn
   const extraCardioKcal =

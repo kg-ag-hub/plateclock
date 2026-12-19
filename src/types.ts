@@ -132,6 +132,10 @@ export interface ActiveWorkout {
   routineName: string;
   tag: RoutineTag;
   startedAt: string;
+  lastActivityAt?: string; // ISO timestamp of last real set/edit/resume action
+  pausedAt?: string; // ISO timestamp when workout timer paused (manual or idle auto-pause)
+  pausedSeconds?: number; // accumulated excluded paused/idle seconds
+  autoPausedIdle?: boolean; // true when auto-paused after 15m inactivity
   exercises: LoggedExercise[];
 }
 

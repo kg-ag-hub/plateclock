@@ -9,7 +9,9 @@ import {
   ChevronUp,
   Copy,
   Flag,
+  Pause,
   Pencil,
+  Play,
   Plus,
   RotateCcw,
   Share2,
@@ -35,6 +37,7 @@ import {
   calcEffectiveWeight,
   getEffectiveExerciseVolume,
 } from '../lib/bodyweight';
+import { computeActiveElapsedSeconds } from '../lib/workoutTimer';
 import type {
   ActiveWorkout,
   AppSettings,
@@ -55,6 +58,7 @@ interface ActiveWorkoutViewProps {
   settings: AppSettings;
   restTimer: RestTimerState;
   onUpdateActive: (updated: ActiveWorkout) => void;
+  onTogglePauseWorkout: () => void;
   onConfirmSet: (exerciseIdx: number, setIdx: number) => void;
   onTriggerManualRest: (seconds: number, exerciseName: string, setNumber: number) => void;
   onAdjustRest: (delta: number) => void;
@@ -82,6 +86,7 @@ export function ActiveWorkoutView({
   settings,
   restTimer,
   onUpdateActive,
+  onTogglePauseWorkout,
   onConfirmSet,
   onTriggerManualRest,
   onAdjustRest,
@@ -95,9 +100,7 @@ export function ActiveWorkoutView({
   onFinishWorkout,
   onDiscardWorkout,
 }: ActiveWorkoutViewProps) {
-  const [elapsedSec, setElapsedSec] = useState(() =>
-    Math.max(0, Math.floor((Date.now() - new Date(active.startedAt).getTime()) / 1000))
-  );
+  const [elapsedSec, setElapsedSec] = useState(() => computeActiveElapsedSeconds(active));
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmFinishEarly, setConfirmFinishEarly] = useState(false);
@@ -166,13 +169,14 @@ export function ActiveWorkoutView({
     };
   }, [expandedExId]);
 
+  const isWorkoutPaused = Boolean(active.pausedAt);
+
   useEffect(() => {
     const syncElapsed = () => {
-      setElapsedSec(
-        Math.max(0, Math.floor((Date.now() - new Date(active.startedAt).getTime()) / 1000))
-      );
+      setElapsedSec(computeActiveElapsedSeconds(active));
     };
     syncElapsed();
+    if (isWorkoutPaused) return;
     const id = window.setInterval(syncElapsed, 1000);
     const onWake = () => {
       if (document.visibilityState === 'visible') syncElapsed();
@@ -184,7 +188,7 @@ export function ActiveWorkoutView({
       document.removeEventListener('visibilitychange', onWake);
       window.removeEventListener('focus', syncElapsed);
     };
-  }, [active.startedAt]);
+  }, [active, isWorkoutPaused]);
 
   const weightStep = settings.unit === 'kg' ? 2.5 : 5;
   const effBw = settings.bodyWeight > 0 ? settings.bodyWeight : 185;
@@ -669,29 +673,69 @@ export function ActiveWorkoutView({
           {/* Row 1: Live Badge + Compact Action Icons + FINISH */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="inline-block h-2 w-2 rounded-full bg-accent animate-pulse shrink-0" />
-              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-accent truncate">
-                LIVE • {active.tag}
+              <span
+                className={`inline-block h-2 w-2 rounded-full shrink-0 ${
+                  isWorkoutPaused ? 'bg-amber-400' : 'bg-accent animate-pulse'
+                }`}
+              />
+              <span
+                className={`text-[10px] font-black uppercase tracking-[0.18em] truncate ${
+                  isWorkoutPaused ? 'text-amber-300' : 'text-accent'
+                }`}
+              >
+                {isWorkoutPaused ? 'PAUSED' : 'LIVE'} • {active.tag}
               </span>
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
-              {/* Desktop Total Time & Time Left pills */}
+              {/* Desktop Total Time (tap to pause/resume) & Time Left pills */}
               <div
-                className="hidden md:flex items-center gap-3 rounded-xl border border-white/10 bg-[#131318] px-3 py-1.5"
-                title="Live total workout time & dynamic remaining estimate"
+                className={`hidden md:flex items-center gap-3 rounded-xl border px-3 py-1.5 transition-colors ${
+                  isWorkoutPaused
+                    ? 'border-amber-500/45 bg-amber-500/10'
+                    : 'border-white/10 bg-[#131318]'
+                }`}
+                title={
+                  isWorkoutPaused
+                    ? 'Timer paused — click to resume'
+                    : 'Live active workout time (auto-pauses after 15m idle) — click to pause'
+                }
               >
-                <div className="flex items-center gap-1.5">
-                  <span className="inline-block h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                <button
+                  type="button"
+                  onClick={onTogglePauseWorkout}
+                  className="flex items-center gap-2 text-left hover:opacity-85 active:scale-95 transition-opacity"
+                >
+                  <span
+                    className={`flex h-6 w-6 items-center justify-center rounded-lg ${
+                      isWorkoutPaused
+                        ? 'bg-amber-400 text-[#09090B]'
+                        : 'bg-emerald-500/15 text-emerald-400'
+                    }`}
+                  >
+                    {isWorkoutPaused ? (
+                      <Play className="w-3 h-3 fill-current" />
+                    ) : (
+                      <Pause className="w-3 h-3 fill-current" />
+                    )}
+                  </span>
                   <div>
-                    <p className="text-[8px] font-black uppercase tracking-[0.16em] text-[#8E8E98] leading-none">
-                      TOTAL TIME
+                    <p
+                      className={`text-[8px] font-black uppercase tracking-[0.16em] leading-none ${
+                        isWorkoutPaused ? 'text-amber-300' : 'text-[#8E8E98]'
+                      }`}
+                    >
+                      {isWorkoutPaused ? 'PAUSED' : 'TOTAL TIME'}
                     </p>
-                    <p className="font-mono-num text-sm font-black text-white leading-tight">
+                    <p
+                      className={`font-mono-num text-sm font-black leading-tight ${
+                        isWorkoutPaused ? 'text-amber-200' : 'text-white'
+                      }`}
+                    >
                       {formatClock(elapsedSec)}
                     </p>
                   </div>
-                </div>
+                </button>
                 <div className="h-6 w-px bg-white/10" />
                 <div>
                   <p className="text-[8px] font-black uppercase tracking-[0.16em] text-[#8E8E98] leading-none">
@@ -885,14 +929,43 @@ export function ActiveWorkoutView({
             </button>
           </div>
 
-          {/* Row 3: Compact 4-Col Mobile Telemetry Strip (TIME | TIME LEFT | VOLUME | SETS) */}
+          {/* Row 3: Compact 4-Col Mobile Telemetry Strip (TIME [tap pause] | TIME LEFT | VOLUME | SETS) */}
           <div className="mt-2 grid grid-cols-4 gap-1.5 md:hidden">
-            <div className="rounded-xl bg-[#131318] px-2 py-1.5 border border-white/5">
-              <p className="text-[8px] font-bold uppercase tracking-widest text-[#8E8E98]">TIME</p>
-              <p className="font-mono-num text-xs sm:text-sm font-black text-white">
+            <button
+              type="button"
+              onClick={onTogglePauseWorkout}
+              className={`rounded-xl px-2 py-1.5 border text-left active:scale-95 transition-colors ${
+                isWorkoutPaused
+                  ? 'border-amber-500/50 bg-amber-500/15'
+                  : 'bg-[#131318] border-white/5 hover:border-white/15'
+              }`}
+              title={isWorkoutPaused ? 'Tap to resume workout timer' : 'Tap to pause workout timer'}
+            >
+              <p
+                className={`flex items-center gap-1 text-[8px] font-bold uppercase tracking-widest ${
+                  isWorkoutPaused ? 'text-amber-300' : 'text-[#8E8E98]'
+                }`}
+              >
+                {isWorkoutPaused ? (
+                  <>
+                    <Play className="w-2 h-2 fill-current" />
+                    PAUSED
+                  </>
+                ) : (
+                  <>
+                    <Pause className="w-2 h-2 fill-current opacity-70" />
+                    TIME
+                  </>
+                )}
+              </p>
+              <p
+                className={`font-mono-num text-xs sm:text-sm font-black ${
+                  isWorkoutPaused ? 'text-amber-200' : 'text-white'
+                }`}
+              >
                 {formatClock(elapsedSec)}
               </p>
-            </div>
+            </button>
             <div className="rounded-xl bg-[#131318] px-2 py-1.5 border border-white/5">
               <p className="text-[8px] font-bold uppercase tracking-widest text-[#8E8E98]">
                 TIME LEFT
@@ -920,6 +993,42 @@ export function ActiveWorkoutView({
           </div>
         </div>
       </div>
+
+      {/* Auto-Pause / Manual Pause Banner */}
+      {isWorkoutPaused && (
+        <div className="mx-3 md:mx-6 mt-3 rounded-2xl border border-amber-500/50 bg-amber-500/10 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-black uppercase tracking-wider text-amber-300">
+              {active.autoPausedIdle
+                ? 'Timer Auto-Paused After 15 Min Idle'
+                : 'Workout Timer Paused'}
+            </p>
+            <p className="text-xs text-amber-100/85">
+              {active.autoPausedIdle
+                ? `Clock froze at your last set (${formatClock(elapsedSec)} active) so no extra time or calories were added.`
+                : 'No extra time or calories are being counted while paused. Tap Resume or log a set to continue.'}
+            </p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={onTogglePauseWorkout}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-[#09090B] hover:bg-amber-300 active:scale-95"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              Resume
+            </button>
+            <button
+              type="button"
+              onClick={onFinishWorkout}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/8 px-3.5 py-2 text-xs font-black uppercase tracking-wider text-white hover:border-accent/50 hover:text-accent active:scale-95"
+            >
+              <Flag className="w-3.5 h-3.5" />
+              Finish ({formatClock(elapsedSec)})
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Finish confirmation when sets remain unchecked */}
       {confirmFinishEarly && (

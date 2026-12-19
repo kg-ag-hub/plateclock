@@ -92,6 +92,13 @@ import {
   WEEKDAY_ORDER,
   type ResolvedWeeklySchedule,
 } from './lib/weeklySchedule';
+import {
+  computeSafeFinishSummary,
+  isWorkoutIdleTimedOut,
+  pauseActiveWorkout,
+  resumeActiveWorkout,
+  touchWorkoutActivity,
+} from './lib/workoutTimer';
 import type {
   ActiveWorkout,
   AppSettings,
@@ -734,11 +741,14 @@ export function App() {
   const launchActiveSession = (routine: WorkoutRoutine) => {
     const exMap = new Map(allExercises.map((e) => [e.id, e]));
 
+    const nowIso = new Date().toISOString();
     const built: ActiveWorkout = {
       routineId: routine.id,
       routineName: routine.name,
       tag: routine.tag,
-      startedAt: new Date().toISOString(),
+      startedAt: nowIso,
+      lastActivityAt: nowIso,
+      pausedSeconds: 0,
       exercises: routine.exercises.map((re) => {
         const def = exMap.get(re.exerciseId);
         const history = getExerciseHistory(re.exerciseId, sessions);
@@ -809,7 +819,7 @@ export function App() {
       ),
     };
 
-    setActiveWorkout(updated);
+    setActiveWorkout(touchWorkoutActivity(updated));
 
     if (nowCompleting) {
       playSetLockSound(settings.soundEnabled, settings.hapticsEnabled);
@@ -819,14 +829,53 @@ export function App() {
     }
   };
 
+  // Auto-pause active workout after 15 minutes of zero lifting/editing activity
+  // so forgetting to hit Finish NEVER racks up hours or phantom calories!
+  useEffect(() => {
+    if (!activeWorkout || activeWorkout.pausedAt) return;
+    const checkIdle = () => {
+      setActiveWorkout((prev) => {
+        if (!prev || prev.pausedAt) return prev;
+        if (!isWorkoutIdleTimedOut(prev)) return prev;
+        void clearLockScreenRestNotification();
+        void releaseScreenWakeLock();
+        return pauseActiveWorkout(prev, { autoIdle: true });
+      });
+    };
+    checkIdle();
+    const id = window.setInterval(checkIdle, 15000);
+    const onWake = () => {
+      if (document.visibilityState === 'visible') checkIdle();
+    };
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('focus', checkIdle);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('focus', checkIdle);
+    };
+  }, [activeWorkout?.startedAt, activeWorkout?.pausedAt, activeWorkout?.lastActivityAt]);
+
+  const handleUpdateActiveWorkout = (updated: ActiveWorkout) => {
+    setActiveWorkout(touchWorkoutActivity(updated));
+  };
+
+  const handleTogglePauseWorkout = () => {
+    setActiveWorkout((prev) => {
+      if (!prev) return prev;
+      if (prev.pausedAt) {
+        return resumeActiveWorkout(prev);
+      }
+      handleSkipRest();
+      void releaseScreenWakeLock();
+      return pauseActiveWorkout(prev, { autoIdle: false });
+    });
+  };
+
   const handleFinishWorkout = () => {
     if (!activeWorkout) return;
 
-    const completedAt = new Date().toISOString();
-    const durationSeconds = Math.max(
-      10,
-      Math.floor((Date.now() - new Date(activeWorkout.startedAt).getTime()) / 1000)
-    );
+    const { durationSeconds, completedAt } = computeSafeFinishSummary(activeWorkout);
 
     const effBw = settings.bodyWeight > 0 ? settings.bodyWeight : 185;
     const totalVolume = activeWorkout.exercises.reduce(
@@ -1998,7 +2047,8 @@ export function App() {
                 exercisesCatalog={allExercises}
                 settings={settings}
                 restTimer={restTimer}
-                onUpdateActive={setActiveWorkout}
+                onUpdateActive={handleUpdateActiveWorkout}
+                onTogglePauseWorkout={handleTogglePauseWorkout}
                 onConfirmSet={handleConfirmSet}
                 onTriggerManualRest={fireRestClock}
                 onAdjustRest={handleAdjustRest}
